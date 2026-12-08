@@ -12,6 +12,13 @@ Great Circle Map mode:
 Maidenhead Grid Mode:
 <img width="979" height="931" alt="Screenshot 2026-12-08 at 3 04 23 PM" src="https://github.com/user-attachments/assets/8d6a6d22-b481-4542-814d-41236bb9507a" />
 
+It supports zoom mode, so you can get in close:
+
+<img width="977" height="929" alt="Screenshot 2026-12-08 at 3 22 18 PM" src="https://github.com/user-attachments/assets/17c5e904-804b-442b-83ca-e6303f3148b6" />
+
+It also has preset buttons:
+
+<img width="124" height="90" alt="Screenshot 2026-12-08 at 3 22 54 PM" src="https://github.com/user-attachments/assets/68c2b966-b3cb-47e9-9f40-286188752c73" />
 
 
 ## Overview
