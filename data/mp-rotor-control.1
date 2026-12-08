@@ -1,0 +1,32 @@
+.TH ROTOR-CONTROL 1 "December 2026" "mp-rotor-control 1.4.1" "User Commands"
+.SH NAME
+mp-rotor-control \- point an antenna rotor by clicking a great-circle world map
+.SH SYNOPSIS
+.B mp-rotor-control
+[\fB\-\-version\fR]
+.SH DESCRIPTION
+.B mp-rotor-control
+displays an azimuthal-equidistant world map centred on the station's Maidenhead grid
+square, shows the current rotor heading, and turns the rotor to any point clicked on the
+map. Rotor controllers are driven through Hamlib, either by running
+.BR rotctld (1)
+on a local serial port or by connecting to an existing rotctld over the network.
+.PP
+Configuration is done in the program under Main \(-> Setup. The full user guide is
+available under Help \(-> User guide.
+.SH OPTIONS
+.TP
+.B \-\-version
+Print the version and exit.
+.SH FILES
+.TP
+.I ~/.config/mp-rotor-control/mp-rotor-control.conf
+User settings.
+.TP
+.I ~/.local/share/mp-rotor-control/maps/
+Additional user map files (GeoJSON or equirectangular JPEG/PNG).
+.SH AUTHOR
+Steve Meuse, N1JFU
+.SH SEE ALSO
+.BR rotctld (1),
+.BR rotctl (1)

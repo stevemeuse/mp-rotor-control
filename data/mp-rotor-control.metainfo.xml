@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>mp-rotor-control</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-or-later</project_license>
+  <name>MP Rotor Control</name>
+  <developer>
+    <name>Steve Meuse, N1JFU</name>
+  </developer>
+  <summary>Point an antenna rotor by clicking a great-circle world map</summary>
+  <description>
+    <p>MP Rotor Control shows an azimuthal-equidistant world map centred on your Maidenhead grid
+    square, draws the live heading of your antenna rotor, and turns the rotor to whatever you
+    click. Any rotor controller supported by Hamlib can be used, over a local serial port or
+    through a networked rotctld.</p>
+  </description>
+  <launchable type="desktop-id">mp-rotor-control.desktop</launchable>
+  <categories><category>HamRadio</category></categories>
+  <releases>
+    <release version="1.4.1" date="2026-12-08"/>
+    <release version="1.4.0" date="2026-12-08"/>
+    <release version="1.3.0" date="2026-12-08"/>
+    <release version="1.2.1" date="2026-12-08"/>
+    <release version="1.2.0" date="2026-12-08"/>
+    <release version="1.1.0" date="2026-12-08"/>
+    <release version="1.0.0" date="2026-12-08"/>
+  </releases>
+  <content_rating type="oars-1.1"/>
+</component>

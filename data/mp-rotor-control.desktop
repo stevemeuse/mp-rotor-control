@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=MP Rotor Control
+GenericName=Antenna MP Rotor Control
+Comment=Point your antenna rotor by clicking a great-circle world map (Hamlib)
+Exec=mp-rotor-control
+Icon=mp-rotor-control
+Terminal=false
+Categories=Network;HamRadio;
+Keywords=ham;amateur;radio;rotor;rotator;antenna;hamlib;bearing;
+StartupWMClass=mp-rotor-control

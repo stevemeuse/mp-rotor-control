@@ -1,0 +1,68 @@
+# MP Rotor Control
+
+*MP stands for Meat Proxy.*
+
+A Linux desktop program for antenna rotors. It shows a great-circle (azimuthal-equidistant)
+world map centred on your Maidenhead grid square, plus regional North America and Western
+Europe maps with a Maidenhead grid overlay, and draws the rotor's current heading on them.
+Click anywhere on a map to turn the antenna there. Controllers are driven through
+[Hamlib](https://hamlib.github.io/), so every rotor Hamlib supports works.
+
+Built with Python 3 + Qt 6 (PyQt6), using only distro packages (no virtualenv). It runs on
+GNOME, KDE, Cinnamon, XFCE, MATE and others, under both X11 and Wayland.
+
+## Dependencies
+
+| Distro | Command |
+|---|---|
+| Debian 13+ / Ubuntu 24.04+ / Mint 22+ | `sudo apt install python3-pyqt6 python3-numpy python3-serial libhamlib-utils` |
+| Fedora | `sudo dnf install python3-pyqt6 python3-numpy python3-pyserial hamlib` |
+| openSUSE | `sudo zypper install python3-PyQt6 python3-numpy python3-pyserial hamlib` |
+| Arch | `sudo pacman -S python-pyqt6 python-numpy python-pyserial hamlib` |
+
+## Run from the source tree
+
+```sh
+./mp-rotor-control
+make test
+```
+
+## Build packages
+
+| Target | Needs | Output |
+|---|---|---|
+| `make deb` | `debhelper dh-python` | `../mp-rotor-control_X.Y.Z_all.deb` |
+| `make rpm` | `rpm-build` (Fedora); on Debian/Mint use `make rpm RPMBUILD_FLAGS=--nodeps` | `~/rpmbuild/RPMS/noarch/mp-rotor-control-X.Y.Z-1.noarch.rpm` |
+| `make dist` | tar | `../mp-rotor-control-X.Y.Z.tar.gz` (contains the .spec; `rpmbuild -tb` works on it) |
+| `sudo make install PREFIX=/usr` | — | install without a package manager (`make uninstall` reverses it) |
+
+Both packages use the same `make install`. The app is installed as a private module in
+`/usr/share/mp-rotor-control/`, plus `/usr/bin/mp-rotor-control`, a .desktop entry, an icon, AppStream
+metainfo and a man page.
+
+**To release a new version**, bump it in `rotor_control/__init__.py`, `mp-rotor-control.spec`
+(`Version:` + `%changelog`), `debian/changelog` (`dch -v X.Y.Z`) and
+`data/mp-rotor-control.metainfo.xml`.
+
+Author: Steve Meuse, N1JFU
+
+License: GPL-3.0-or-later (required by PyQt6). Map data: public domain (see `maps/SOURCES.md`).
+
+## Layout
+
+| Path | Purpose |
+|---|---|
+| `rotor_control/app.py` | Main window, menus (Main / View / Help) |
+| `rotor_control/basemap.py` | Shared view behaviour: click/drag/zoom, heading read-out |
+| `rotor_control/mapview.py` | World view: azimuthal-equidistant map |
+| `rotor_control/regionview.py` | Regional views with Maidenhead grid and great-circle paths |
+| `rotor_control/regions.py` | Region list (add one here to get a new View menu entry) |
+| `rotor_control/geo.py` | Maidenhead, great-circle bearing/distance, projection maths |
+| `rotor_control/hamlib.py` | Rotor model list, managed `rotctld`, async TCP client |
+| `rotor_control/setup_dialog.py` | Setup screen |
+| `rotor_control/serialports.py` | Serial device enumeration |
+| `rotor_control/maps.py` | Map file discovery and loading (GeoJSON + equirectangular images) |
+| `maps/` | Bundled maps (Natural Earth, NASA Blue Marble; public domain) |
+| `docs/USER_GUIDE.md` | User guide (shown under Help ▸ User guide) |
+| `debian/`, `mp-rotor-control.spec`, `Makefile` | Packaging |
+| `data/` | Launcher template, .desktop, icon, metainfo, man page |

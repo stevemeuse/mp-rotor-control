@@ -1,0 +1,25 @@
+Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
+Upstream-Name: mp-rotor-control
+
+Files: *
+Copyright: 2026 Steve Meuse (N1JFU)
+License: GPL-3+
+
+Files: maps/countries_*.geojson maps/coastlines.geojson maps/overlays/*.geojson
+Copyright: Natural Earth (https://www.naturalearthdata.com/)
+License: public-domain
+ Natural Earth vector data is in the public domain.
+
+Files: maps/blue_marble.jpg
+Copyright: NASA Earth Observatory / Goddard Space Flight Center
+License: public-domain
+ NASA imagery is not subject to copyright in the United States.
+
+License: GPL-3+
+ This program is free software: you can redistribute it and/or modify
+ it under the terms of the GNU General Public License as published by
+ the Free Software Foundation, either version 3 of the License, or
+ (at your option) any later version.
+ .
+ On Debian systems, the complete text of the GNU General Public License
+ version 3 can be found in "/usr/share/common-licenses/GPL-3".

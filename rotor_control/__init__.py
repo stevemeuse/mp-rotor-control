@@ -1,0 +1,4 @@
+"""MP Rotor Control - Hamlib antenna rotor control on a great-circle map."""
+
+__version__ = "1.4.1"
+__author__ = "Steve Meuse, N1JFU"

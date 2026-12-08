@@ -1,0 +1,44 @@
+mp-rotor-control (1.4.1) unstable; urgency=medium
+
+  * New installations default to the Hamlib Dummy (simulated) rotor, which
+    needs no serial device.
+
+ -- Steve Meuse (N1JFU) <stevemeuse@users.noreply.github.com>  Tue, 08 Dec 2026 18:00:00 -0500
+
+mp-rotor-control (1.4.0) unstable; urgency=medium
+
+  * Add up to 8 user-defined preset heading buttons (Setup > Presets, Alt+1..8).
+  * Setup dialog split into Station & Rotor and Presets tabs.
+
+ -- Steve Meuse (N1JFU) <stevemeuse@users.noreply.github.com>  Tue, 08 Dec 2026 17:00:00 -0500
+
+mp-rotor-control (1.3.0) unstable; urgency=medium
+
+  * Add on-map zoom in / zoom out / reset buttons to every view.
+
+ -- Steve Meuse (N1JFU) <stevemeuse@users.noreply.github.com>  Tue, 08 Dec 2026 16:00:00 -0500
+
+mp-rotor-control (1.2.1) unstable; urgency=medium
+
+  * Set maintainer and author details; show the author in Help > About.
+
+ -- Steve Meuse (N1JFU) <stevemeuse@users.noreply.github.com>  Tue, 08 Dec 2026 15:00:00 -0500
+
+mp-rotor-control (1.2.0) unstable; urgency=medium
+
+  * Add a Maidenhead grid square entry box to the toolbar.
+
+ -- Steve Meuse (N1JFU) <stevemeuse@users.noreply.github.com>  Tue, 08 Dec 2026 14:00:00 -0500
+
+mp-rotor-control (1.1.0) unstable; urgency=medium
+
+  * Add North America and Western Europe views with a Maidenhead grid overlay.
+  * Draw lakes on vector maps; state/province borders on regional views.
+
+ -- Steve Meuse (N1JFU) <stevemeuse@users.noreply.github.com>  Tue, 08 Dec 2026 13:00:00 -0500
+
+mp-rotor-control (1.0.0) unstable; urgency=medium
+
+  * Initial release.
+
+ -- Steve Meuse (N1JFU) <stevemeuse@users.noreply.github.com>  Tue, 08 Dec 2026 12:00:00 -0500

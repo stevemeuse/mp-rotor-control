@@ -1,0 +1,29 @@
+Source: mp-rotor-control
+Section: hamradio
+Priority: optional
+Maintainer: Steve Meuse (N1JFU) <stevemeuse@users.noreply.github.com>
+Build-Depends: debhelper-compat (= 13),
+               dh-sequence-python3,
+               python3:any,
+               python3-numpy <!nocheck>,
+               python3-pyqt6 <!nocheck>,
+Standards-Version: 4.6.2
+Rules-Requires-Root: no
+
+Package: mp-rotor-control
+Architecture: all
+Conflicts: rotor-control
+Replaces: rotor-control
+Depends: ${misc:Depends},
+         ${python3:Depends},
+         libhamlib-utils,
+         python3-numpy,
+         python3-pyqt6,
+         python3-serial,
+Description: antenna rotor control on a great-circle world map
+ MP Rotor Control shows an azimuthal-equidistant world map centred on the
+ station's Maidenhead grid square, draws the live heading of the antenna
+ rotor and turns the rotor to whatever point is clicked on the map.
+ .
+ Any rotor controller supported by Hamlib can be used, either on a local
+ serial port (the program runs rotctld itself) or through a networked rotctld.
