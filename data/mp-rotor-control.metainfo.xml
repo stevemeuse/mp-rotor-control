@@ -20,6 +20,16 @@
   <launchable type="desktop-id">mp-rotor-control.desktop</launchable>
   <categories><category>HamRadio</category></categories>
   <releases>
+    <release version="1.5.0" date="2026-12-08">
+      <description>
+        <ul>
+          <li>Renamed to MP Rotor Control (package mp-rotor-control). It replaces the old rotor-control package, and existing settings and maps are carried over automatically.</li>
+          <li>Report problems through GitHub issues; the About box, documentation and packages now link to the project page.</li>
+          <li>Release packages are now built and tested automatically on Ubuntu and Fedora.</li>
+          <li>Fix the manual page title.</li>
+        </ul>
+      </description>
+    </release>
     <release version="1.4.1" date="2026-12-08"/>
     <release version="1.4.0" date="2026-12-08"/>
     <release version="1.3.0" date="2026-12-08"/>

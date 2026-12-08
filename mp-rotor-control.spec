@@ -1,5 +1,5 @@
 Name:           mp-rotor-control
-Version:        1.4.1
+Version:        1.5.0
 Release:        1%{?dist}
 Summary:        Antenna rotor control on a great-circle world map
 License:        GPL-3.0-or-later AND LicenseRef-Public-Domain
@@ -52,6 +52,12 @@ make install DESTDIR=%{buildroot} PREFIX=%{_prefix} PYTHON=%{__python3}
 %{_mandir}/man1/%{name}.1*
 
 %changelog
+* Tue Dec 08 2026 Steve Meuse (N1JFU) <stevemeuse@users.noreply.github.com> - 1.5.0-1
+- Renamed to MP Rotor Control (package mp-rotor-control). It replaces the old rotor-control package, and existing settings and maps are carried over automatically.
+- Report problems through GitHub issues; the About box, documentation and packages now link to the project page.
+- Release packages are now built and tested automatically on Ubuntu and Fedora.
+- Fix the manual page title.
+
 * Tue Dec 08 2026 Steve Meuse (N1JFU) <stevemeuse@users.noreply.github.com> - 1.4.1-1
 - New installations default to the Hamlib Dummy (simulated) rotor, which needs no serial device.
 
