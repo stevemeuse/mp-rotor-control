@@ -4,6 +4,17 @@ WARNING: AI Slop written code
 
 I wasn't impressed with anything I found available for Linux so I had claude build something over the course of a few hours. It's super basic, but supports hamlib. I've only tested local serial control for my Green Heron RT-21, but that seems to work. In theory the rotctl network stuff could work. (if you test it, let me know)
 
+## Screen Shots
+
+Great Circle Map mode:
+<img width="980" height="933" alt="Screenshot 2026-12-08 at 3 03 34 PM" src="https://github.com/user-attachments/assets/da513927-c21d-4316-a09d-5fed67cbd115" />
+
+Maidenhead Grid Mode:
+<img width="979" height="931" alt="Screenshot 2026-12-08 at 3 04 23 PM" src="https://github.com/user-attachments/assets/8d6a6d22-b481-4542-814d-41236bb9507a" />
+
+
+
+## Overview
 
 A Linux desktop program for antenna rotors. It shows a great-circle (azimuthal-equidistant)
 world map centred on your Maidenhead grid square, plus regional North America and Western
