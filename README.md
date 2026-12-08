@@ -1,6 +1,9 @@
-# MP Rotor Control
+# Meat Proxy Rotor Control
 
-*MP stands for Meat Proxy.*
+WARNING: AI Slop written code
+
+I wasn't impressed with anything I found available for Linux so I had claude build something over the course of a few hours. It's super basic, but supports hamlib. I've only tested local serial control for my Green Heron RT-21, but that seems to work. In theory the rotctl network stuff could work. (if you test it, let me know)
+
 
 A Linux desktop program for antenna rotors. It shows a great-circle (azimuthal-equidistant)
 world map centred on your Maidenhead grid square, plus regional North America and Western
