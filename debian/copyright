@@ -1,5 +1,7 @@
 Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
 Upstream-Name: mp-rotor-control
+Upstream-Contact: https://github.com/stevemeuse/mp-rotor-control/issues
+Source: https://github.com/stevemeuse/mp-rotor-control
 
 Files: *
 Copyright: 2026 Steve Meuse (N1JFU)

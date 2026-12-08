@@ -8,6 +8,9 @@ Build-Depends: debhelper-compat (= 13),
                python3-numpy <!nocheck>,
                python3-pyqt6 <!nocheck>,
 Standards-Version: 4.6.2
+Homepage: https://github.com/stevemeuse/mp-rotor-control
+Vcs-Browser: https://github.com/stevemeuse/mp-rotor-control
+Vcs-Git: https://github.com/stevemeuse/mp-rotor-control.git
 Rules-Requires-Root: no
 
 Package: mp-rotor-control

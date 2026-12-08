@@ -4,7 +4,7 @@
   <metadata_license>CC0-1.0</metadata_license>
   <project_license>GPL-3.0-or-later</project_license>
   <name>MP Rotor Control</name>
-  <developer>
+  <developer id="io.github.stevemeuse">
     <name>Steve Meuse, N1JFU</name>
   </developer>
   <summary>Point an antenna rotor by clicking a great-circle world map</summary>
@@ -14,6 +14,9 @@
     click. Any rotor controller supported by Hamlib can be used, over a local serial port or
     through a networked rotctld.</p>
   </description>
+  <url type="homepage">https://github.com/stevemeuse/mp-rotor-control</url>
+  <url type="bugtracker">https://github.com/stevemeuse/mp-rotor-control/issues</url>
+  <url type="vcs-browser">https://github.com/stevemeuse/mp-rotor-control</url>
   <launchable type="desktop-id">mp-rotor-control.desktop</launchable>
   <categories><category>HamRadio</category></categories>
   <releases>

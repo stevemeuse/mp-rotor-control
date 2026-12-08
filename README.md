@@ -46,6 +46,8 @@ metainfo and a man page.
 
 Author: Steve Meuse, N1JFU
 
+Bugs and feature requests: please open an issue at <https://github.com/stevemeuse/mp-rotor-control/issues>.
+
 License: GPL-3.0-or-later (required by PyQt6). Map data: public domain (see `maps/SOURCES.md`).
 
 ## Layout

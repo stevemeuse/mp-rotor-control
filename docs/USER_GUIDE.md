@@ -153,6 +153,10 @@ added to its name (e.g. `mymap.png.title`).
   Fedora: `sudo dnf install hamlib`,
   Arch: `sudo pacman -S hamlib`.
 
+**Something else wrong?**
+: Open an issue at <https://github.com/stevemeuse/mp-rotor-control/issues>. Include your Linux
+  distribution, your rotor model, and the message shown in the status bar.
+
 ## Files
 
 * Settings: `~/.config/mp-rotor-control/mp-rotor-control.conf`

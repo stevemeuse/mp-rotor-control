@@ -14,7 +14,7 @@ from PyQt6.QtWidgets import (QApplication, QDialog, QDoubleSpinBox, QLabel, QLin
                              QMessageBox, QPushButton, QStackedWidget, QStatusBar, QTextBrowser,
                              QToolBar, QVBoxLayout)
 
-from . import __author__, __version__, geo, hamlib, maps
+from . import __author__, __url__, __version__, geo, hamlib, maps
 from .mapview import WorldView
 from .regions import REGIONS
 from .regionview import RegionView
@@ -410,6 +410,8 @@ class MainWindow(QMainWindow):
             "<p><i>MP stands for Meat Proxy.</i></p>"
             "<p>Antenna rotor control on great-circle and Maidenhead grid maps.</p>"
             f"<p>By {__author__}</p>"
+            f'<p><a href="{__url__}">{__url__}</a><br>'
+            f'Report problems: <a href="{__url__}/issues">GitHub issues</a></p>'
             f"<p>Hamlib: {hamlib.hamlib_version()}</p>"
             "<p>License: GNU GPL v3 or later.<br>"
             "Map data: Natural Earth (public domain), NASA Blue Marble (public domain).</p>")

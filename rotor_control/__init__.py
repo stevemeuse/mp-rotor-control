@@ -2,3 +2,4 @@
 
 __version__ = "1.4.1"
 __author__ = "Steve Meuse, N1JFU"
+__url__ = "https://github.com/stevemeuse/mp-rotor-control"

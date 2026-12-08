@@ -3,7 +3,8 @@ Version:        1.4.1
 Release:        1%{?dist}
 Summary:        Antenna rotor control on a great-circle world map
 License:        GPL-3.0-or-later AND LicenseRef-Public-Domain
-Source0:        %{name}-%{version}.tar.gz
+URL:            https://github.com/stevemeuse/mp-rotor-control
+Source0:        %{url}/archive/v%{version}/%{name}-%{version}.tar.gz
 BuildArch:      noarch
 Packager:       Steve Meuse (N1JFU) <stevemeuse@users.noreply.github.com>
 
