@@ -1,5 +1,7 @@
 # Meat Proxy Rotor Control
 
+[![Build packages](https://github.com/stevemeuse/mp-rotor-control/actions/workflows/build.yml/badge.svg)](https://github.com/stevemeuse/mp-rotor-control/actions/workflows/build.yml)
+
 WARNING: AI Slop written code
 
 I wasn't impressed with anything I found available for Linux so I had claude build something over the course of a few hours. It's super basic, but supports hamlib. I've only tested local serial control for my Green Heron RT-21, but that seems to work. In theory the rotctl network stuff could work. (if you test it, let me know)
@@ -61,9 +63,14 @@ Both packages use the same `make install`. The app is installed as a private mod
 `/usr/share/mp-rotor-control/`, plus `/usr/bin/mp-rotor-control`, a .desktop entry, an icon, AppStream
 metainfo and a man page.
 
+**GitHub builds the packages.** Every push to `main` builds and tests the .deb (Ubuntu) and
+.rpm (Fedora); download them from the run's *Artifacts* on the Actions tab. Pushing a tag
+`vX.Y.Z` that matches the version below publishes a GitHub Release with both packages:
+`git tag v1.5.0 && git push origin v1.5.0`.
+
 **To release a new version**, bump it in `rotor_control/__init__.py`, `mp-rotor-control.spec`
 (`Version:` + `%changelog`), `debian/changelog` (`dch -v X.Y.Z`) and
-`data/mp-rotor-control.metainfo.xml`.
+`data/mp-rotor-control.metainfo.xml` and the `.TH` line of `data/mp-rotor-control.1`.
 
 Author: Steve Meuse, N1JFU
 
