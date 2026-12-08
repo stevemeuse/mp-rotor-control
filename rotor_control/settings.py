@@ -30,6 +30,10 @@ class Settings:
     show_states: bool = True
     auto_connect: bool = True
     presets_json: str = "[]"          # [[label, heading], ...] -- use .presets
+    wsjtx_enabled: bool = False       # listen for WSJT-X/JTDX/MSHV UDP broadcasts
+    wsjtx_port: int = 2237
+    wsjtx_group: str = ""             # multicast group to join, "" for plain unicast
+    heard_fade_min: int = 15          # heard grid squares fade out over this many minutes
 
     @property
     def preset_slots(self) -> list[tuple[str, float]]:

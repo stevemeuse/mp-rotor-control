@@ -30,6 +30,8 @@ world map centred on your Maidenhead grid square, plus regional North America an
 Europe maps with a Maidenhead grid overlay, and draws the rotor's current heading on them.
 Click anywhere on a map to turn the antenna there. Controllers are driven through
 [Hamlib](https://hamlib.github.io/), so every rotor Hamlib supports works.
+It can also listen to WSJT-X, JTDX or MSHV and highlight the grid squares of the
+stations you're hearing, with CQ callers shown brightest.
 
 Built with Python 3 + Qt 6 (PyQt6), using only distro packages (no virtualenv). It runs on
 GNOME, KDE, Cinnamon, XFCE, MATE and others, under both X11 and Wayland.
@@ -92,6 +94,7 @@ License: GPL-3.0-or-later (required by PyQt6). Map data: public domain (see `map
 | `rotor_control/setup_dialog.py` | Setup screen |
 | `rotor_control/serialports.py` | Serial device enumeration |
 | `rotor_control/maps.py` | Map file discovery and loading (GeoJSON + equirectangular images) |
+| `rotor_control/wsjtx.py` | WSJT-X UDP listener and decoder, heard-square tracking |
 | `maps/` | Bundled maps (Natural Earth, NASA Blue Marble; public domain) |
 | `docs/USER_GUIDE.md` | User guide (shown under Help ▸ User guide) |
 | `debian/`, `mp-rotor-control.spec`, `Makefile` | Packaging |

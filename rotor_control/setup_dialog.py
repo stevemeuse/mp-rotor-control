@@ -6,10 +6,10 @@ from PyQt6.QtCore import QRegularExpression, Qt
 from PyQt6.QtGui import QRegularExpressionValidator
 from PyQt6.QtWidgets import (QButtonGroup, QCheckBox, QComboBox, QCompleter, QDialog,
                              QDialogButtonBox, QFormLayout, QGridLayout, QGroupBox, QHBoxLayout,
-                             QLabel, QLineEdit, QPushButton, QRadioButton, QSpinBox, QTabWidget,
+                             QLabel, QLineEdit, QPushButton, QRadioButton, QSizePolicy, QSpinBox, QTabWidget,
                              QVBoxLayout, QWidget)
 
-from . import geo, hamlib
+from . import geo, hamlib, wsjtx
 from .serialports import list_serial_ports, user_can_access
 from .settings import BAUD_RATES, MAX_PRESETS, PRESET_LABEL_MAX, Settings
 
@@ -29,6 +29,7 @@ class SetupDialog(QDialog):
         main = QVBoxLayout(main_page)
         self.tabs.addTab(main_page, "Station && Rotor")
         self.tabs.addTab(self._build_presets_page(), "Presets")
+        self.tabs.addTab(self._build_wsjtx_page(), "WSJT-X")
 
         # ---------------------------------------------------------- station
         station = QGroupBox("Station")
@@ -190,6 +191,61 @@ class SetupDialog(QDialog):
         lay.addStretch(1)
         return page
 
+    def _build_wsjtx_page(self) -> QWidget:
+        s = self._s
+        page = QWidget()
+        lay = QVBoxLayout(page)
+        intro = QLabel(
+            "Highlight the grid squares of stations you hear in yellow. WSJT-X, JTDX and MSHV "
+            "broadcast every decode over UDP; stations calling CQ are shown brighter, and hovering "
+            "a square lists who was heard there.<br><br>"
+            "In WSJT-X open <b>File ▸ Settings ▸ Reporting</b> and set <b>UDP Server</b> to "
+            "<code>127.0.0.1</code> and <b>UDP Server port number</b> to the port below.")
+        intro.setWordWrap(True)
+        intro.setTextFormat(Qt.TextFormat.RichText)
+        lay.addWidget(intro)
+
+        self.wsjtx_enabled = QCheckBox("Listen for WSJT-X decodes and highlight heard grid squares")
+        self.wsjtx_enabled.setChecked(s.wsjtx_enabled)
+        lay.addWidget(self.wsjtx_enabled)
+
+        self.wsjtx_box = QWidget()
+        f = QFormLayout(self.wsjtx_box)
+        f.setContentsMargins(24, 0, 0, 0)
+        self.wsjtx_port = QSpinBox()
+        self.wsjtx_port.setRange(1024, 65535)
+        self.wsjtx_port.setValue(s.wsjtx_port)
+        self.wsjtx_port.setFixedWidth(110)
+        f.addRow("UDP port:", self.wsjtx_port)
+        self.wsjtx_group = QLineEdit(s.wsjtx_group)
+        self.wsjtx_group.setPlaceholderText("none — e.g. 239.255.0.1")
+        self.wsjtx_group.setValidator(QRegularExpressionValidator(
+            QRegularExpression(r"^[0-9.]{0,15}$"), self))
+        self.wsjtx_group.setFixedWidth(220)
+        f.addRow("Multicast group:", self.wsjtx_group)
+        group_help = QLabel(
+            "Only one program can receive WSJT-X's normal (unicast) packets. To share them with "
+            "GridTracker, JTAlert or a logger, set WSJT-X's UDP Server to a multicast address, tick "
+            "the loopback interface under <i>Outgoing interfaces</i>, and enter the same address here.")
+        group_help.setWordWrap(True)
+        group_help.setStyleSheet("color: palette(mid);")
+        group_help.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Minimum)
+        f.addRow(group_help)
+        self.heard_fade = QSpinBox()
+        self.heard_fade.setRange(1, 240)
+        self.heard_fade.setSuffix(" minutes")
+        self.heard_fade.setValue(s.heard_fade_min)
+        self.heard_fade.setFixedWidth(140)
+        f.addRow("Fade out over:", self.heard_fade)
+        self.wsjtx_error = QLabel()
+        f.addRow("", self.wsjtx_error)
+        lay.addWidget(self.wsjtx_box)
+        lay.addStretch(1)
+
+        self.wsjtx_enabled.toggled.connect(self.wsjtx_box.setEnabled)
+        self.wsjtx_box.setEnabled(s.wsjtx_enabled)
+        return page
+
     def _fill_devices(self):
         current = self.device.currentText() or self._s.serial_device
         self.device.clear()
@@ -265,7 +321,18 @@ class SetupDialog(QDialog):
             self.tabs.setCurrentIndex(0)
             self.grid_edit.setFocus()
             return
+        group = self.wsjtx_group.text().strip()
+        if group and not wsjtx.is_multicast(group):
+            self.wsjtx_error.setText("<span style='color:#d33'>A multicast group is an address from "
+                                     "224.0.0.0 to 239.255.255.255 — or leave it empty.</span>")
+            self.tabs.setCurrentIndex(2)
+            self.wsjtx_group.setFocus()
+            return
         s = self._s
+        s.wsjtx_enabled = self.wsjtx_enabled.isChecked()
+        s.wsjtx_port = self.wsjtx_port.value()
+        s.wsjtx_group = group
+        s.heard_fade_min = self.heard_fade.value()
         s.grid = geo.normalize_grid(g)
         s.units = self.units.currentData()
         s.connection = "serial" if self.rb_serial.isChecked() else "network"

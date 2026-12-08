@@ -68,6 +68,46 @@ Up to eight preset buttons can sit in the lower-right corner of every map, e.g.
 
 The preset you last used is outlined in cyan, matching the TARGET read-out.
 
+## Heard stations (WSJT-X)
+
+MP Rotor Control can listen to WSJT-X (or JTDX or MSHV) and light up, in yellow, the grid
+square of every station you decode. It works on all three maps.
+
+* **Bright yellow with a bold outline:** a station calling **CQ** (or QRZ), so you can work it.
+* **Lighter yellow:** a station heard in someone else's QSO.
+* Squares **fade out** over the time you choose, 15 minutes by default, so the map shows
+  where the band is open *now*.
+* **Hover** a lit square to see who was heard there, with signal report, band, mode and
+  how long ago. **Click** it to turn the antenna there, as usual.
+* On the world map, a square too small to see at the current zoom is shown as a dot.
+* **View ▸ Clear heard grid squares** empties the map.
+* The status bar, bottom right, shows how many squares are lit, or *not listening* in red
+  if the port could not be opened.
+
+Only messages that include a grid square can be mapped, mainly CQ calls and the first
+reply of a QSO. Signal reports, RR73 and 73 don't carry one. WSPR spots always do.
+Low-confidence decodes are ignored.
+
+**Setting it up**
+
+1. In WSJT-X open **File ▸ Settings ▸ Reporting**. Set **UDP Server** to `127.0.0.1` and
+   **UDP Server port number** to `2237` (the default).
+2. In MP Rotor Control open **Main ▸ Setup… ▸ WSJT-X**, tick **Listen for WSJT-X decodes**
+   and check the port matches.
+
+**Sharing WSJT-X with other programs (multicast)**
+
+When WSJT-X sends to `127.0.0.1`, only one program can receive its packets. If you also run
+GridTracker, JTAlert or a logger that listens to WSJT-X, switch to multicast so that they
+all get a copy:
+
+1. In WSJT-X set **UDP Server** to a multicast group such as `239.255.0.1`, and under
+   **Outgoing interfaces** tick the loopback interface (`lo`).
+2. Enter the same group in **Setup ▸ WSJT-X ▸ Multicast group**, and the same port, in
+   MP Rotor Control and in each other program.
+
+MP Rotor Control only listens. It never sends anything to WSJT-X.
+
 ## Views
 
 Choose a view from the **View** menu:
@@ -130,6 +170,12 @@ added to its name (e.g. `mymap.png.title`).
 `Ctrl` `−`, or **View ▸ Reset view** (`Ctrl+0`).
 
 ## Troubleshooting
+
+**WSJT-X squares never light up / "WSJT-X: not listening" in red**
+: Another program already owns the UDP port. Close it, choose another port in both
+  programs, or set up multicast as described under *Heard stations*. If the indicator says
+  "0 squares", check WSJT-X's **UDP Server** address and port, and that the decodes you
+  see contain grid squares (e.g. `CQ K1ABC FN42`).
 
 **"rotctld exited … Unable to open /dev/ttyUSB0"**
 : The device name is wrong or the device is unplugged. Click **Refresh** in Setup.

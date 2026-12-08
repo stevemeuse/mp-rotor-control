@@ -203,6 +203,7 @@ class RegionView(BaseMapView):
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         if self.has_location:
             self._paint_own_square(p)
+        self._paint_heard(p)
         if self.show_grid:
             self._paint_grid(p)
         if not self.has_location:
@@ -231,6 +232,18 @@ class RegionView(BaseMapView):
             p.setPen(QPen(STATION_COLOR, 2))
             p.setBrush(Qt.BrushStyle.NoBrush)
             p.drawRect(QRectF(self.to_screen(slat + SUB_H, slon), self.to_screen(slat, slon + SUB_W)))
+
+    def _paint_heard(self, p: QPainter):
+        lon_a, lon_b, lat_a, lat_b = self._visible()
+        for _sq, lon, lat, fill, pen in self.heard_squares():
+            if lon + SQ_W < lon_a or lon > lon_b or lat + SQ_H < lat_a or lat > lat_b:
+                continue
+            rect = QRectF(self.to_screen(lat + SQ_H, lon), self.to_screen(lat, lon + SQ_W))
+            p.fillRect(rect, fill)
+            inset = pen.widthF() / 2
+            p.setPen(pen)
+            p.setBrush(Qt.BrushStyle.NoBrush)
+            p.drawRect(rect.adjusted(inset, inset, -inset, -inset))
 
     def _paint_grid(self, p: QPainter):
         lon_a, lon_b, lat_a, lat_b = self._visible()

@@ -14,7 +14,7 @@ from PyQt6.QtWidgets import (QApplication, QDialog, QDoubleSpinBox, QLabel, QLin
                              QMessageBox, QPushButton, QStackedWidget, QStatusBar, QTextBrowser,
                              QToolBar, QVBoxLayout)
 
-from . import __author__, __url__, __version__, geo, hamlib, maps
+from . import __author__, __url__, __version__, geo, hamlib, maps, wsjtx
 from .mapview import WorldView
 from .regions import REGIONS
 from .regionview import RegionView
@@ -52,6 +52,14 @@ class MainWindow(QMainWindow):
         self.rotor.statusMessage.connect(lambda m: self.statusBar().showMessage(m, 6000))
         self.rotor.errorOccurred.connect(self._on_rotor_error)
 
+        self.heard = wsjtx.HeardStations(self.settings.heard_fade_min)
+        self.wsjtx = wsjtx.WsjtxListener(self.heard, self)
+        self.wsjtx.spotted.connect(lambda _s: self._heard_repaint.start())
+        self.wsjtx.stateChanged.connect(self._update_wsjtx_label)
+        # decodes arrive in bursts at the end of each period: repaint once per burst
+        self._heard_repaint = QTimer(self, singleShot=True, interval=250, timeout=self._refresh_heard)
+        self._heard_fade = QTimer(self, interval=20_000, timeout=self._refresh_heard)
+
         self._build_menus()
         self._build_toolbar()
         self._build_statusbar()
@@ -67,6 +75,7 @@ class MainWindow(QMainWindow):
         self.show_view(self.settings.view)
         self._preset_shortcuts: list[QShortcut] = []
         self._apply_presets()
+        self._apply_wsjtx()
 
         if not self.settings.grid:
             QTimer.singleShot(300, self.open_setup)
@@ -113,6 +122,7 @@ class MainWindow(QMainWindow):
         self._toggle_action(view, "&State / province borders (regional views)", "show_states",
                             lambda on: [r.set_show_states(on) for r in self.regions])
         self._toggle_action(view, "Distance &rings (world view)", "show_rings", self.world.set_show_rings)
+        self.act_clear_heard = view.addAction("&Clear heard grid squares", self.clear_heard)
         view.addSeparator()
         view.addAction("Zoom &in", lambda: self.map.zoom(0.8)).setShortcut(QKeySequence.StandardKey.ZoomIn)
         view.addAction("Zoom &out", lambda: self.map.zoom(1.25)).setShortcut(QKeySequence.StandardKey.ZoomOut)
@@ -206,6 +216,8 @@ class MainWindow(QMainWindow):
         self.setStatusBar(sb)
         self.hover_label = QLabel()
         sb.addPermanentWidget(self.hover_label)
+        self.wsjtx_label = QLabel()
+        sb.addPermanentWidget(self.wsjtx_label)
 
     # ---------------------------------------------------------- behaviour
     def _apply_station(self):
@@ -272,6 +284,7 @@ class MainWindow(QMainWindow):
         self.settings.save()
         self._apply_station()
         self._apply_presets()
+        self._apply_wsjtx()
         for v in self.views:
             v.set_units(self.settings.units)
         new = (self.settings.connection, self.settings.rotor_model, self.settings.serial_device,
@@ -320,6 +333,49 @@ class MainWindow(QMainWindow):
             sc = QShortcut(QKeySequence(f"Alt+{slot}"), self)
             sc.activated.connect(lambda lb=label, h=heading: self.turn_to_preset(lb, h))
             self._preset_shortcuts.append(sc)
+
+    # ------------------------------------------------- WSJT-X heard squares
+    def _apply_wsjtx(self):
+        s = self.settings
+        self.heard.fade_minutes = s.heard_fade_min
+        if s.wsjtx_enabled:
+            if (not self.wsjtx.listening or self.wsjtx.port != s.wsjtx_port
+                    or self.wsjtx.group != s.wsjtx_group.strip()):
+                if not self.wsjtx.start(s.wsjtx_port, s.wsjtx_group):
+                    self.statusBar().showMessage(self.wsjtx.state, 15000)
+            self._heard_fade.start()
+            heard = self.heard
+        else:
+            self.wsjtx.stop()
+            self._heard_fade.stop()
+            heard = None
+        self.act_clear_heard.setEnabled(s.wsjtx_enabled)
+        for v in self.views:
+            v.set_heard(heard)
+        self._update_wsjtx_label()
+
+    def _refresh_heard(self):
+        self.heard.expire()
+        self._update_wsjtx_label()
+        self.map.update()
+
+    def clear_heard(self):
+        self.heard.clear()
+        self._refresh_heard()
+
+    def _update_wsjtx_label(self, *_):
+        if not self.settings.wsjtx_enabled:
+            self.wsjtx_label.setText("")
+            return
+        if not self.wsjtx.listening:
+            self.wsjtx_label.setText("  WSJT-X: not listening  ")
+            self.wsjtx_label.setStyleSheet("color: #c0392b;")
+            self.wsjtx_label.setToolTip(self.wsjtx.state)
+            return
+        n = len(self.heard.squares())
+        self.wsjtx_label.setText(f"  WSJT-X: {n} square{'s' if n != 1 else ''}  ")
+        self.wsjtx_label.setStyleSheet("")
+        self.wsjtx_label.setToolTip(self.wsjtx.state.replace("WSJT-X: l", "L"))
 
     def turn_to_preset(self, label: str, heading: float):
         self.bearing_box.setValue(round(heading) % 360)
@@ -417,6 +473,7 @@ class MainWindow(QMainWindow):
             "Map data: Natural Earth (public domain), NASA Blue Marble (public domain).</p>")
 
     def closeEvent(self, e):
+        self.wsjtx.stop()
         self.rotor.stop()
         super().closeEvent(e)
 

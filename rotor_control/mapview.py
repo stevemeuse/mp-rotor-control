@@ -179,6 +179,7 @@ class WorldView(BaseMapView):
             p.end()
             return
 
+        self._paint_heard(p, R)
         self._paint_rings(p, c, R)
         self._paint_azimuth_scale(p, c, R)
         self._paint_target(p, c, R)
@@ -187,6 +188,32 @@ class WorldView(BaseMapView):
         self.paint_station(p, c)
         self.paint_hud(p)
         p.end()
+
+    def _paint_heard(self, p: QPainter, R: float):
+        # Each 2°x1° square, projected: sample its edges so the shape bends correctly.
+        steps = [i / 4.0 for i in range(4)]
+        for _sq, lon, lat, fill, pen in self.heard_squares():
+            edge = ([(lat, lon + 2.0 * f) for f in steps] + [(lat + f, lon + 2.0) for f in steps]
+                    + [(lat + 1.0, lon + 2.0 - 2.0 * f) for f in steps] + [(lat + 1.0 - f, lon) for f in steps])
+            pts = [self.geo_to_screen(a, b) for a, b in edge]
+            if any(pt is None for pt in pts):
+                continue                    # (partly) outside the zoomed range
+            poly = QPolygonF(pts)
+            box = poly.boundingRect()
+            if box.width() > R or box.height() > R:
+                continue                    # torn apart near the antipode
+            if max(box.width(), box.height()) < 8:
+                # too small to see as a shape at this zoom: mark it with a dot instead
+                dot = QColor(fill)
+                dot.setAlpha(min(255, fill.alpha() + 60))
+                p.setPen(QPen(QColor(0, 0, 0, 120), 1))
+                p.setBrush(dot)
+                r = 4.5 if pen.widthF() > 1 else 3.5
+                p.drawEllipse(box.center(), r, r)
+                continue
+            p.setPen(pen)
+            p.setBrush(fill)
+            p.drawPolygon(poly)
 
     def _paint_rings(self, p: QPainter, c: QPointF, R: float):
         if not self.show_rings:

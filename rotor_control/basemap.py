@@ -4,11 +4,13 @@ right-click = short/long path)."""
 
 from __future__ import annotations
 
+import html
 import math
+import time
 
 from PyQt6.QtCore import QPointF, QSize, Qt, pyqtSignal
 from PyQt6.QtGui import QAction, QColor, QFont, QFontMetrics, QIcon, QPainter, QPen, QPixmap
-from PyQt6.QtWidgets import QAbstractButton, QMenu, QToolButton, QVBoxLayout, QWidget
+from PyQt6.QtWidgets import QAbstractButton, QMenu, QToolButton, QToolTip, QVBoxLayout, QWidget
 
 from . import geo
 
@@ -19,6 +21,8 @@ TEXT_COLOR = QColor("#e8eef2")
 DIM_TEXT = QColor(200, 210, 220)
 BG_COLOR = QColor("#10161c")
 OFFLINE = QColor(150, 150, 150)
+HEARD_COLOR = QColor(255, 221, 0)          # grid squares heard via WSJT-X
+TOOLTIP_MAX_CALLS = 12
 
 DRAG_THRESHOLD = 6
 
@@ -229,6 +233,8 @@ class BaseMapView(QWidget):
         self._last_drag_pos: QPointF | None = None
         self._dragging = False
 
+        self.heard = None                       # wsjtx.HeardStations, when listening
+
         self.zoom_control = ZoomControl(self)
         self.preset_panel = PresetPanel(self)
 
@@ -255,6 +261,57 @@ class BaseMapView(QWidget):
     def set_units(self, units: str):
         self.units = units
         self.update()
+
+    def set_heard(self, heard):
+        """Show the squares in a wsjtx.HeardStations (None hides them)."""
+        self.heard = heard
+        self.update()
+
+    # ------------------------------------------------- heard grid squares
+    def heard_squares(self):
+        """[(HeardSquare, lon_west, lat_south, fill QColor, outline QPen)], oldest first."""
+        if self.heard is None:
+            return []
+        now, fade = time.time(), self.heard.fade_s
+        out = []
+        for sq in self.heard.squares(now).values():
+            g = sq.grid
+            lon = (ord(g[0]) - 65) * 20.0 - 180.0 + int(g[2]) * 2.0
+            lat = (ord(g[1]) - 65) * 10.0 - 90.0 + int(g[3]) * 1.0
+            k = 0.2 + 0.8 * sq.strength(now, fade)
+            fill = QColor(HEARD_COLOR)
+            fill.setAlpha(int((200 if sq.cq else 120) * k))
+            edge = QColor(HEARD_COLOR)
+            edge.setAlpha(int((255 if sq.cq else 170) * k))
+            pen = QPen(edge, 2.5 if sq.cq else 1)
+            out.append((sq, lon, lat, fill, pen))
+        out.sort(key=lambda item: item[0].newest)
+        return out
+
+    def heard_tooltip(self, lat: float, lon: float) -> str:
+        if self.heard is None:
+            return ""
+        g = geo.latlon_to_grid(lat, lon, 4)
+        sq = self.heard.squares().get(g)
+        if sq is None:
+            return ""
+        now = time.time()
+        brg, dist = geo.bearing_distance(self.lat0, self.lon0, lat, lon)
+        d = dist / geo.KM_PER_MILE if self.units == "mi" else dist
+        n = len(sq.spots)
+        rows = []
+        for s in sq.spots[:TOOLTIP_MAX_CALLS]:
+            ago = now - s.when
+            ago_txt = "just now" if ago < 60 else f"{int(ago // 60)} min ago"
+            what = " ".join(x for x in (s.band, s.mode) if x)
+            cq = "<b style='color:#c90'>CQ</b>" if s.cq else ""
+            rows.append(f"<tr><td><b>{html.escape(s.call)}</b></td><td>{cq}</td>"
+                        f"<td align='right'>{s.snr:+d} dB</td><td>{html.escape(what)}</td>"
+                        f"<td>{ago_txt}</td></tr>")
+        more = f"<br>… and {n - TOOLTIP_MAX_CALLS} more" if n > TOOLTIP_MAX_CALLS else ""
+        return (f"<b>{g}</b> — heard {n} station{'s' if n != 1 else ''}<br>"
+                f"bearing {brg:.0f}° · {d:,.0f} {self.units}"
+                f"<table cellspacing='4'>{''.join(rows)}</table>{more}")
 
     # ------------------------------------------- hooks for the subclasses
     def location_changed(self):
@@ -423,6 +480,11 @@ class BaseMapView(QWidget):
         hit = self.screen_to_geo(e.position()) if self.has_location else None
         nan = float("nan")
         self.hoverChanged.emit(*(hit or (nan, nan, nan, nan)))
+        tip = self.heard_tooltip(hit[0], hit[1]) if hit else ""
+        if tip:
+            QToolTip.showText(e.globalPosition().toPoint(), tip, self)
+        else:
+            QToolTip.hideText()
 
     def mouseReleaseEvent(self, e):
         if e.button() != Qt.MouseButton.LeftButton or self._press_pos is None:

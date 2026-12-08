@@ -1,0 +1,374 @@
+"""Listen for WSJT-X style UDP broadcasts and keep track of the grid squares heard.
+
+WSJT-X, JTDX and MSHV send these messages to a UDP "server" address
+(Settings ▸ Reporting ▸ UDP Server in WSJT-X, default 127.0.0.1:2237).
+The wire format is documented in WSJT-X's NetworkMessage.hpp: a big-endian
+Qt QDataStream with a magic number, a schema number, a message type and the
+sending program's id, followed by the type's fields.
+
+We only listen. The messages used are:
+  1  Status      -- dial frequency and mode, to label spots with a band
+  2  Decode      -- FT8/FT4/JT65/... text such as "CQ K1ABC FN42"
+  10 WSPRDecode  -- WSPR spots, which carry the grid in their own field
+"""
+
+from __future__ import annotations
+
+import re
+import struct
+import time
+from dataclasses import dataclass, field
+
+from PyQt6.QtCore import QObject, pyqtSignal
+from PyQt6.QtNetwork import QAbstractSocket, QHostAddress, QNetworkInterface, QUdpSocket
+
+MAGIC = 0xADBCCBDA
+STATUS, DECODE, WSPR_DECODE = 1, 2, 10
+DEFAULT_PORT = 2237
+
+# The single-character mode codes WSJT-X puts in Decode messages.
+MODE_CODES = {"~": "FT8", "+": "FT4", "#": "JT65", "@": "JT9", "$": "JT4", "&": "MSK144",
+              ":": "Q65", "`": "FST4", "%": "JT9"}
+
+_BANDS = [  # (low kHz, high kHz, name)
+    (135, 138, "2200m"), (472, 479, "630m"), (1800, 2000, "160m"), (3500, 4000, "80m"),
+    (5250, 5450, "60m"), (7000, 7300, "40m"), (10100, 10150, "30m"), (14000, 14350, "20m"),
+    (18068, 18168, "17m"), (21000, 21450, "15m"), (24890, 24990, "12m"), (28000, 29700, "10m"),
+    (50000, 54000, "6m"), (70000, 71000, "4m"), (144000, 148000, "2m"), (222000, 225000, "1.25m"),
+    (420000, 450000, "70cm"), (902000, 928000, "33cm"), (1240000, 1300000, "23cm"),
+]
+
+_GRID4 = re.compile(r"^[A-R]{2}[0-9]{2}$")
+_GRID6 = re.compile(r"^[A-R]{2}[0-9]{2}[A-X]{2}$", re.IGNORECASE)
+_CALL = re.compile(r"^[A-Z0-9/]{3,13}$")
+_AP_MARK = re.compile(r"^(a[0-9]|\?)$")     # decoder annotations sometimes appended to the text
+
+
+def band_name(freq_hz: int) -> str:
+    khz = freq_hz / 1000.0
+    for lo, hi, name in _BANDS:
+        if lo <= khz <= hi:
+            return name
+    return ""
+
+
+# ------------------------------------------------------------------ decoding
+class _Reader:
+    """Reads QDataStream (Qt 5.x) values from a byte string."""
+
+    def __init__(self, data: bytes):
+        self.data, self.pos = data, 0
+
+    def _take(self, fmt: str):
+        size = struct.calcsize(fmt)
+        if self.pos + size > len(self.data):
+            raise ValueError("truncated message")
+        (v,) = struct.unpack_from(fmt, self.data, self.pos)
+        self.pos += size
+        return v
+
+    def u8(self) -> int:
+        return self._take(">B")
+
+    def boolean(self) -> bool:
+        return bool(self._take(">B"))
+
+    def u32(self) -> int:
+        return self._take(">I")
+
+    def i32(self) -> int:
+        return self._take(">i")
+
+    def u64(self) -> int:
+        return self._take(">Q")
+
+    def double(self) -> float:
+        return self._take(">d")
+
+    def utf8(self) -> str:
+        n = self.u32()
+        if n == 0xFFFFFFFF:            # null QByteArray
+            return ""
+        if self.pos + n > len(self.data):
+            raise ValueError("truncated string")
+        s = self.data[self.pos:self.pos + n].decode("utf-8", "replace")
+        self.pos += n
+        return s
+
+
+@dataclass
+class Status:
+    client: str
+    dial_hz: int
+    mode: str
+
+
+@dataclass
+class Decode:
+    client: str
+    new: bool
+    snr: int
+    mode: str
+    message: str
+    low_confidence: bool
+    off_air: bool
+
+
+@dataclass
+class WsprDecode:
+    client: str
+    new: bool
+    snr: int
+    freq_hz: int
+    call: str
+    grid: str
+    off_air: bool
+
+
+def parse_datagram(data: bytes):
+    """Return a Status, Decode or WsprDecode for a WSJT-X datagram, or None for
+    anything else (other message types, other programs, or damaged packets)."""
+    r = _Reader(data)
+    try:
+        if r.u32() != MAGIC:
+            return None
+        r.u32()                         # schema: 2 and 3 share the layout of these fields
+        kind = r.u32()
+        client = r.utf8()
+        if kind == STATUS:
+            return Status(client, r.u64(), r.utf8())
+        if kind == DECODE:
+            new = r.boolean()
+            r.u32()                     # time (ms since midnight)
+            snr = r.i32()
+            r.double()                  # delta time
+            r.u32()                     # delta frequency
+            mode = r.utf8()
+            message = r.utf8()
+            low = r.boolean() if r.pos < len(data) else False
+            off_air = r.boolean() if r.pos < len(data) else False
+            return Decode(client, new, snr, mode, message, low, off_air)
+        if kind == WSPR_DECODE:
+            new = r.boolean()
+            r.u32()                     # time
+            snr = r.i32()
+            r.double()                  # delta time
+            freq = r.u64()
+            r.i32()                     # drift
+            call = r.utf8()
+            grid = r.utf8()
+            r.i32()                     # power (dBm)
+            off_air = r.boolean() if r.pos < len(data) else False
+            return WsprDecode(client, new, snr, freq, call, grid, off_air)
+    except ValueError:
+        return None
+    return None
+
+
+def call_and_grid(message: str) -> tuple[str, str, bool] | None:
+    """Find who sent a decoded message and their 4-character grid.
+
+    Returns (callsign, grid, is_cq) or None when the message carries no grid
+    (signal reports, RR73, 73, free text...).
+
+    >>> call_and_grid("CQ K1ABC FN42")
+    ('K1ABC', 'FN42', True)
+    >>> call_and_grid("W9XYZ K1ABC FN42")
+    ('K1ABC', 'FN42', False)
+    """
+    words = [w for w in message.upper().split() if not _AP_MARK.match(w.lower())]
+    if len(words) < 2:
+        return None
+    grid = words[-1]
+    if not _GRID4.match(grid) or grid == "RR73":    # RR73 is a sign-off, not a square
+        return None
+    i = len(words) - 2
+    if words[i] == "R" and i > 0:                   # "W9XYZ K1ABC R FN42" (contest exchanges)
+        i -= 1
+    call = words[i].strip("<>")
+    if not _CALL.match(call) or not re.search(r"[0-9]", call) or not re.search(r"[A-Z]", call):
+        return None
+    if call in ("CQ", "QRZ", "DE"):
+        return None
+    return call, grid, words[0] in ("CQ", "QRZ")
+
+
+# -------------------------------------------------------------- heard store
+@dataclass
+class Spot:
+    call: str
+    grid: str           # as reported: 4 or 6 characters
+    snr: int
+    mode: str
+    band: str
+    cq: bool
+    when: float = field(default_factory=time.time)
+
+
+@dataclass
+class HeardSquare:
+    grid: str           # 4-character square, e.g. "FN42"
+    spots: list[Spot]   # newest first, one per callsign
+    newest: float
+    cq: bool            # anyone in here called CQ within the fade window
+
+    def strength(self, now: float, fade_s: float) -> float:
+        """1.0 when just heard, falling to 0.0 at the end of the fade window."""
+        return max(0.0, min(1.0, 1.0 - (now - self.newest) / fade_s))
+
+
+class HeardStations:
+    """Grid squares heard recently, each fading out over `fade_minutes`."""
+
+    def __init__(self, fade_minutes: float = 15.0):
+        self.fade_minutes = fade_minutes
+        self._spots: dict[str, Spot] = {}      # callsign -> latest spot
+
+    @property
+    def fade_s(self) -> float:
+        return max(60.0, self.fade_minutes * 60.0)
+
+    def add(self, spot: Spot):
+        self._spots[spot.call] = spot
+
+    def clear(self):
+        self._spots.clear()
+
+    def expire(self, now: float | None = None) -> bool:
+        """Drop spots older than the fade window; True if anything was dropped."""
+        now = time.time() if now is None else now
+        old = [c for c, s in self._spots.items() if now - s.when >= self.fade_s]
+        for c in old:
+            del self._spots[c]
+        return bool(old)
+
+    def __len__(self):
+        return len(self._spots)
+
+    def squares(self, now: float | None = None) -> dict[str, HeardSquare]:
+        now = time.time() if now is None else now
+        out: dict[str, HeardSquare] = {}
+        for s in sorted(self._spots.values(), key=lambda s: -s.when):
+            if now - s.when >= self.fade_s:
+                continue
+            g = s.grid[:4].upper()
+            sq = out.get(g)
+            if sq is None:
+                out[g] = HeardSquare(g, [s], s.when, s.cq)
+            else:
+                sq.spots.append(s)
+                sq.cq = sq.cq or s.cq
+        return out
+
+    def handle(self, msg, bands: dict[str, tuple[str, str]], now: float | None = None) -> Spot | None:
+        """Record a parsed message. `bands` maps client id -> (band, mode) from its
+        latest Status message. Returns the new Spot, if the message made one."""
+        now = time.time() if now is None else now
+        if isinstance(msg, Status):
+            bands[msg.client] = (band_name(msg.dial_hz), msg.mode)
+            return None
+        if isinstance(msg, Decode):
+            if msg.low_confidence:
+                return None
+            found = call_and_grid(msg.message)
+            if not found:
+                return None
+            call, grid, cq = found
+            band, status_mode = bands.get(msg.client, ("", ""))
+            mode = status_mode or MODE_CODES.get(msg.mode.strip(), msg.mode.strip())
+            spot = Spot(call, grid, msg.snr, mode, band, cq, now)
+        elif isinstance(msg, WsprDecode):
+            call = msg.call.strip("<>").upper()
+            if not _CALL.match(call) or not (_GRID4.match(msg.grid[:4].upper()) and
+                                             (len(msg.grid) == 4 or _GRID6.match(msg.grid))):
+                return None
+            spot = Spot(call, msg.grid, msg.snr, "WSPR", band_name(msg.freq_hz), False, now)
+        else:
+            return None
+        self.add(spot)
+        return spot
+
+
+# ----------------------------------------------------------------- listener
+def is_multicast(addr: str) -> bool:
+    parts = addr.strip().split(".")
+    if len(parts) != 4 or not all(p.isdigit() and 0 <= int(p) <= 255 for p in parts):
+        return False
+    return 224 <= int(parts[0]) <= 239
+
+
+class WsjtxListener(QObject):
+    """Binds a UDP port (optionally joining a multicast group) and emits spots."""
+
+    #: a new station/grid was heard
+    spotted = pyqtSignal(object)
+    #: human-readable listener state for the status bar
+    stateChanged = pyqtSignal(str)
+
+    def __init__(self, heard: HeardStations, parent=None):
+        super().__init__(parent)
+        self.heard = heard
+        self.bands: dict[str, tuple[str, str]] = {}
+        self.sock: QUdpSocket | None = None
+        self.state = "off"
+        self.port = 0
+        self.group = ""
+
+    def start(self, port: int, group: str = "") -> bool:
+        self.stop()
+        self.port, self.group = port, group.strip()
+        sock = QUdpSocket(self)
+        mode = (QAbstractSocket.BindFlag.ShareAddress | QAbstractSocket.BindFlag.ReuseAddressHint)
+        if not sock.bind(QHostAddress(QHostAddress.SpecialAddress.AnyIPv4), port, mode):
+            self._set_state(f"WSJT-X: cannot listen on UDP {port} ({sock.errorString()})")
+            sock.deleteLater()
+            return False
+        if self.group:
+            addr = QHostAddress(self.group)
+            joined = False
+            for iface in QNetworkInterface.allInterfaces():
+                flags = iface.flags()
+                if (flags & QNetworkInterface.InterfaceFlag.IsUp
+                        and flags & QNetworkInterface.InterfaceFlag.CanMulticast):
+                    joined = sock.joinMulticastGroup(addr, iface) or joined
+            joined = sock.joinMulticastGroup(addr) or joined
+            if not joined:
+                self._set_state(f"WSJT-X: cannot join multicast group {self.group} "
+                                f"({sock.errorString()})")
+                sock.deleteLater()
+                return False
+        sock.readyRead.connect(self._read)
+        self.sock = sock
+        where = f"{self.group}:{port}" if self.group else f"UDP {port}"
+        self._set_state(f"WSJT-X: listening on {where}")
+        return True
+
+    def stop(self):
+        if self.sock is not None:
+            self.sock.close()
+            self.sock.deleteLater()
+            self.sock = None
+        self._set_state("off")
+
+    @property
+    def listening(self) -> bool:
+        return self.sock is not None
+
+    def _set_state(self, s: str):
+        self.state = s
+        self.stateChanged.emit(s)
+
+    def feed(self, data: bytes) -> Spot | None:
+        """Handle one datagram (also used by the tests)."""
+        msg = parse_datagram(data)
+        if msg is None:
+            return None
+        spot = self.heard.handle(msg, self.bands)
+        if spot is not None:
+            self.spotted.emit(spot)
+        return spot
+
+    def _read(self):
+        while self.sock is not None and self.sock.hasPendingDatagrams():
+            dg = self.sock.receiveDatagram()
+            self.feed(bytes(dg.data()))
