@@ -19,7 +19,7 @@ jobs:
     outputs:
       version: ${{ steps.check.outputs.version }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - id: check
         run: |
           app=$(sed -n 's/^__version__ = "\(.*\)"/\1/p' rotor_control/__init__.py)
@@ -41,7 +41,7 @@ jobs:
     needs: versions
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Install build tools
         run: |
           sudo apt-get update
@@ -65,7 +65,7 @@ jobs:
             "import sys; sys.path.insert(0, '/usr/share/mp-rotor-control'); import rotor_control.app; print('app imports OK')"
       - name: Collect
         run: mkdir out && mv ../*.deb out/
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: deb
           path: out/*.deb
@@ -78,7 +78,7 @@ jobs:
     steps:
       - name: Install build tools
         run: dnf install -y rpm-build rpmlint make python3 tar gzip findutils
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Build
         run: make rpm
       - name: Collect
@@ -92,7 +92,7 @@ jobs:
           command -v rotctld
           QT_QPA_PLATFORM=offscreen python3 -I -c \
             "import sys; sys.path.insert(0, '/usr/share/mp-rotor-control'); import rotor_control.app; print('app imports OK')"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: rpm
           path: out/*.rpm
@@ -105,8 +105,8 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
         with:
           path: out
           merge-multiple: true
