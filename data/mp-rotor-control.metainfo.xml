@@ -20,6 +20,15 @@
   <launchable type="desktop-id">mp-rotor-control.desktop</launchable>
   <categories><category>HamRadio</category></categories>
   <releases>
+    <release version="1.6.0" date="2026-12-08">
+      <description>
+        <ul>
+          <li>Highlight the grid squares of stations heard by WSJT-X, JTDX or MSHV (UDP broadcasts). Stations calling CQ are brighter, squares fade out over a configurable time, and hovering a square lists the stations heard there.</li>
+          <li>New Setup > WSJT-X tab: turn listening on or off, choose the UDP port and an optional multicast group for sharing WSJT-X with other programs, and set the fade time.</li>
+          <li>New View > Clear heard grid squares.</li>
+        </ul>
+      </description>
+    </release>
     <release version="1.5.0" date="2026-12-08">
       <description>
         <ul>

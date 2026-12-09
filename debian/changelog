@@ -1,3 +1,16 @@
+mp-rotor-control (1.6.0) unstable; urgency=medium
+
+  * Highlight the grid squares of stations heard by WSJT-X, JTDX or MSHV
+    (UDP broadcasts). Stations calling CQ are brighter, squares fade out
+    over a configurable time, and hovering a square lists the stations heard
+    there.
+  * New Setup > WSJT-X tab: turn listening on or off, choose the UDP port
+    and an optional multicast group for sharing WSJT-X with other programs,
+    and set the fade time.
+  * New View > Clear heard grid squares.
+
+ -- Steve Meuse (N1JFU) <stevemeuse@users.noreply.github.com>  Tue, 08 Dec 2026 19:01:10 -0500
+
 mp-rotor-control (1.5.0) unstable; urgency=medium
 
   * Renamed to MP Rotor Control (package mp-rotor-control). It replaces the
