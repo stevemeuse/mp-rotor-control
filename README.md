@@ -22,6 +22,9 @@ It also has preset buttons:
 
 <img width="124" height="90" alt="Screenshot 2026-12-08 at 3 22 54 PM" src="https://github.com/user-attachments/assets/68c2b966-b3cb-47e9-9f40-286188752c73" />
 
+It can also highlight the map based on WSJT/JTDX UDP broadcast packets:
+
+<img width="1192" height="1012" alt="Screenshot from 2026-12-08 19-33-21" src="https://github.com/user-attachments/assets/5d9aafac-98ac-495e-ab2f-f605126c1a7c" />
 
 ## Overview
 
