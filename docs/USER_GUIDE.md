@@ -14,6 +14,8 @@ map" used by amateur radio operators. In this projection:
 1. Open **Main ▸ Setup…**.
 2. Enter your **Maidenhead grid square**, for example `FN42la`. Six characters are
    recommended; the program uses the centre of the square. The map re-centres on it.
+   Optionally set your **antenna beamwidth**, which is drawn as a wedge around the
+   rotor heading.
 3. Choose how the program reaches your rotor controller:
    * **Local serial device.** Pick your rotor model from the Hamlib list (type to
      search, e.g. "RT-21"), the serial device and the baud rate. The program runs
@@ -24,7 +26,8 @@ map" used by amateur radio operators. In this projection:
    * **Hamlib network.** Enter the host and port of a running `rotctld`. The default
      is `localhost:4533`. Use this when another program or another computer already
      owns the controller.
-4. Click **OK**. The program connects, and the toolbar shows **● Connected**.
+4. Click **OK**. The program connects, and the right end of the status bar shows
+   **● Connected**.
 
 > **Tip:** Prefer the `/dev/serial/by-id/…` names in the device list. They stay the
 > same across reboots and re-plugging. `/dev/ttyUSB0` can change.
@@ -35,19 +38,38 @@ map" used by amateur radio operators. In this projection:
 |---|---|
 | Turn to a place | **Left-click** it on the map |
 | Short path / long path | **Right-click** a place and choose |
-| Turn to a typed bearing | Type it in the **Bearing** box and press Enter or **Turn** |
+| Reverse the antenna (long path) | **Long Path** button above the presets, or **Ctrl+L** (yellow while on) |
+| Turn to a typed bearing | Type it in the **Bearing** box and press Enter or **Turn**. Up/Down or the mouse wheel step it, Shift for 10° |
 | Turn to a grid square | Type it in the **Grid** box (e.g. `JN18eu`) and press Enter or **Turn**. `Ctrl+G` jumps to the box |
 | Turn to a preset | Click a preset button (lower-right of the map) or press **Alt+1** … **Alt+8** |
 | Stop the rotor | **Stop** button or **Esc** |
 
 * The **orange line** with the shaded wedge is where the rotor is pointing **now**, read
-  from the controller about once a second.
+  from the controller about once a second. The wedge is your antenna's beamwidth, set in
+  **Main ▸ Setup… ▸ Antenna beamwidth** (total width, 5° to 180°, default 30°). Use the
+  half-power (−3 dB) beamwidth from your antenna's specifications: roughly 60–70° for a
+  3-element Yagi, 45–50° for 5 elements, and 25–35° for a long Yagi or a stacked array.
+  On the regional maps the beam's edges follow great circles, just like the heading.
 * The **dashed blue line** and cross-hair show the **target** you clicked.
 * The large readouts at top left show the rotor and target headings in degrees.
+* The **Bearing**, **Grid** and **Stop** controls sit in a row on the map, in the same
+  style as the presets. Choose its corner in **View ▸ Controls position**: top left (the
+  default), top right, bottom left or bottom right. Anything already in that corner moves
+  aside, and on the world map the globe resizes so the row never covers it. A grid square
+  that isn't complete gets a red outline.
 * The **Grid** box accepts a 6-character locator (4 and 8 also work) in any capitalisation.
   The antenna turns toward the centre of that square. The status bar shows the square,
   its country and distance, and the bearing. Clicking the map fills the box with the
   clicked square.
+* **Long Path**, in the lower-right corner of the map above the presets, reverses the
+  antenna: it turns 180° from the heading the rotor is on right now, so 10° becomes
+  190°. While it is on, the button is **yellow**, and every new turn (map click,
+  Bearing box, Grid box, preset) also goes to the long path. The Bearing box keeps the
+  short-path bearing you asked for; the target readout and the status bar show the
+  long-path heading and distance. A faded yellow line stays on the original short-path
+  direction, so you can see at a glance that you're on the long path. Press
+  **Long Path** again to reverse back. Choosing
+  short or long path from the right-click menu sets the button to match.
 * Hover over the map to see the country, grid square, coordinates, bearing and
   distance under the cursor in the status bar.
 
@@ -117,6 +139,8 @@ Choose a view from the **View** menu:
 | **World (great-circle)** | `Ctrl+1` | Azimuthal-equidistant map centred on your station. Straight lines from the centre are beam headings. |
 | **North America** | `Ctrl+2` | Regional map with US state and Canadian province borders and a Maidenhead grid. |
 | **Western Europe** | `Ctrl+3` | Regional map of Europe with a Maidenhead grid. |
+| **Asia / Pacific** | `Ctrl+4` | Regional map with Japan near the middle, from Myanmar and Indonesia to Kamchatka, with a Maidenhead grid. |
+| **Australia / New Zealand** | `Ctrl+5` | Regional map of Australia (with state borders) and New Zealand, with a Maidenhead grid. |
 
 The regional views use a flat (equidistant cylindrical) projection. In it, Maidenhead
 **fields** (e.g. `FN`, 20°×10°), **squares** (`FN42`, 2°×1°) and **subsquares** (`FN42la`,
@@ -142,10 +166,23 @@ or region. A button greys out when you reach its limit.
 
 **Moving around in a regional view:** drag to pan, use the mouse wheel to zoom (it zooms
 around the cursor), use the arrow keys to pan, and press `Home` (or `Ctrl+0`) to show
-the whole region again.
+the whole region again. The regional maps wrap east–west: keep dragging and you carry on
+round the world, straight across the 180° meridian, with no edge. North–south they stop
+at the poles.
 
 **View ▸ Maidenhead grid** and **View ▸ State / province borders** switch those
 layers on and off. **View ▸ Distance rings** applies to the world view.
+
+### Grey line
+
+**View ▸ Grey line (day / night)** shades the night side of the Earth on every map. The
+shading fades in through twilight, from sunset until the sun is 12° below the horizon,
+so the soft edge between day and night is the **grey line**. A thin solid light-grey
+line marks its day-side edge: the sunrise/sunset line, where the sun is on the horizon.
+Long-distance openings often run along it, especially on the low bands. A small sun
+marks the point where the sun is directly overhead. The shading follows the clock and moves about a quarter of a
+degree west every minute. It's worked out from your computer's clock, so keep the clock
+right (most Linux systems sync it automatically). Turn it off from the same menu item.
 
 ## Base maps
 

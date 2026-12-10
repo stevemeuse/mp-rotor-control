@@ -79,3 +79,57 @@ class RotorRangeTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class SunTests(unittest.TestCase):
+    @staticmethod
+    def _utc(*args):
+        from datetime import datetime, timezone
+        return datetime(*args, tzinfo=timezone.utc).timestamp()
+
+    def test_solstices_and_equinox_declination(self):
+        lat, _ = geo.subsolar_point(self._utc(2026, 6, 21, 8, 24))     # June solstice
+        self.assertAlmostEqual(lat, 23.44, delta=0.1)
+        lat, _ = geo.subsolar_point(self._utc(2026, 12, 21, 20, 50))   # December solstice
+        self.assertAlmostEqual(lat, -23.44, delta=0.1)
+        lat, _ = geo.subsolar_point(self._utc(2026, 3, 20, 14, 46))    # March equinox
+        self.assertAlmostEqual(lat, 0.0, delta=0.1)
+
+    def test_longitude_follows_noon(self):
+        # at 12:00 UTC the sun is near Greenwich, off by the equation of time (< ~4.5°)
+        _, lon = geo.subsolar_point(self._utc(2026, 4, 15, 12, 0))
+        self.assertLess(abs(lon), 4.5)
+        # early November, equation of time about +16 min: sun crosses 0° near 11:44 UTC
+        _, lon = geo.subsolar_point(self._utc(2026, 11, 3, 11, 44))
+        self.assertLess(abs(lon), 0.5)
+        # it moves west 15° an hour
+        _, lon = geo.subsolar_point(self._utc(2026, 4, 15, 18, 0))
+        self.assertAlmostEqual(lon, -90.0, delta=4.5)
+
+    def test_elevation_and_night(self):
+        self.assertAlmostEqual(float(geo.sun_elevation(10.0, 20.0, 10.0, 20.0)), 90.0, places=4)
+        self.assertAlmostEqual(float(geo.sun_elevation(-10.0, -160.0, 10.0, 20.0)), -90.0, places=4)
+        self.assertEqual(float(geo.night_fraction(5.0)), 0.0)
+        self.assertEqual(float(geo.night_fraction(-20.0)), 1.0)
+        self.assertAlmostEqual(float(geo.night_fraction(-6.0)), 0.875)
+        self.assertGreater(float(geo.night_fraction(-3.0)), 0.5)   # dark soon after sunset
+
+    def test_terminator_is_on_the_horizon(self):
+        sub = geo.subsolar_point(self._utc(2026, 12, 10, 15, 40))
+        pts = geo.terminator_points(*sub, step_deg=5)
+        self.assertEqual(len(pts), 73)
+        for lat, lon in pts:
+            self.assertAlmostEqual(float(geo.sun_elevation(lat, lon, *sub)), 0.0, places=6)
+
+
+class DestinationGridTests(unittest.TestCase):
+    def test_matches_scalar_destination(self):
+        lat0, lon0 = geo.grid_to_latlon("FN42la")
+        bearings, dists = [0.0, 55.0, 200.0, 330.0], [0.0, 0.3, 1.2, 3.0]
+        lat, lon = geo.destination_grid(lat0, lon0, bearings, dists)
+        self.assertEqual(lat.shape, (4, 4))
+        for i, b in enumerate(bearings):
+            for j, d in enumerate(dists):
+                elat, elon = geo.destination(lat0, lon0, b, d)
+                self.assertAlmostEqual(float(lat[i, j]), elat, places=9)
+                self.assertAlmostEqual((float(lon[i, j]) - elon + 180.0) % 360.0 - 180.0, 0.0, places=9)

@@ -20,6 +20,19 @@
   <launchable type="desktop-id">mp-rotor-control.desktop</launchable>
   <categories><category>HamRadio</category></categories>
   <releases>
+    <release version="1.7.0" date="2026-12-10">
+      <description>
+        <ul>
+          <li>New Long Path button above the preset buttons: reverses the antenna 180° from its current heading, and keeps later turns on the long path until pressed again. It turns yellow while on. Shortcut Ctrl+L.</li>
+          <li>Grey line: the night side of the Earth is shaded on every map, fading through twilight, with the sunrise/sunset line drawn and a marker where the sun is overhead. Turn it on or off with View > Grey line.</li>
+          <li>The Bearing, Grid and Stop controls moved from the toolbar onto the map, in a row in the same style as the preset buttons. View > Controls position puts the row in any corner. The connection status moved to the status bar.</li>
+          <li>New Antenna beamwidth setting (Setup): the shaded beam around the rotor heading is drawn that wide, and the regional maps now show the beam too, with great-circle edges.</li>
+          <li>New regional views: Asia / Pacific (Ctrl+4), centred near Japan and reaching South-East Asia, and Australia / New Zealand (Ctrl+5). The beam on regional maps now carries on cleanly across the 180° meridian.</li>
+          <li>Regional maps wrap east-west: pan across the 180° meridian, or right round the world, without hitting an edge.</li>
+          <li>Fixed: after changing settings, the preset buttons on the other maps were spread apart.</li>
+        </ul>
+      </description>
+    </release>
     <release version="1.6.0" date="2026-12-08">
       <description>
         <ul>

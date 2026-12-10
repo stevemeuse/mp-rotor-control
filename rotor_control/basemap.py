@@ -8,15 +8,28 @@ import html
 import math
 import time
 
-from PyQt6.QtCore import QPointF, QSize, Qt, pyqtSignal
-from PyQt6.QtGui import QAction, QColor, QFont, QFontMetrics, QIcon, QPainter, QPen, QPixmap
+import numpy as np
+
+from PyQt6.QtCore import QPointF, QRectF, QSize, Qt, pyqtSignal
+from PyQt6.QtGui import (QAction, QColor, QFont, QFontMetrics, QIcon, QImage, QPainter, QPainterPath,
+                         QPen, QPixmap, QPolygonF)
 from PyQt6.QtWidgets import QAbstractButton, QMenu, QToolButton, QToolTip, QVBoxLayout, QWidget
 
 from . import geo
 
 ROTOR_COLOR = QColor("#ff9f1c")
 TARGET_COLOR = QColor("#3ad6ff")
+LONG_PATH_COLOR = QColor("#ffd60a")
+#: the original short path, drawn faintly while the antenna is on the long path
+SHORT_PATH_COLOR = QColor(255, 214, 10, 110)
 STATION_COLOR = QColor("#e63946")
+#: grey line: night is shaded in this colour, up to NIGHT_ALPHA opacity
+NIGHT_RGB = (0, 6, 24)
+NIGHT_ALPHA = 205
+SUN_COLOR = QColor("#ffd23f")
+#: the terminator (sunrise/sunset line) at the day-side edge of the grey line
+TERMINATOR_COLOR = QColor(226, 232, 240, 150)
+GREYLINE_STEP = 4                         # shade computed every this many pixels, then smoothed
 TEXT_COLOR = QColor("#e8eef2")
 DIM_TEXT = QColor(200, 210, 220)
 BG_COLOR = QColor("#10161c")
@@ -143,10 +156,11 @@ class PresetButton(QAbstractButton):
         self.update()
         super().leaveEvent(e)
 
-    def paintEvent(self, _e):
-        p = QPainter(self)
-        p.setRenderHint(QPainter.RenderHint.Antialiasing)
-        r = self.rect().adjusted(1, 1, -1, -1)
+    def value_text(self) -> str:
+        return f"{self.heading:.0f}°"
+
+    def colors(self) -> tuple[QColor, QPen, QColor, QColor]:
+        """Background, border, label colour and value colour for the current state."""
         if self.isDown():
             bg = QColor(255, 159, 28, 150)
         elif self.underMouse():
@@ -154,24 +168,76 @@ class PresetButton(QAbstractButton):
         else:
             bg = QColor(16, 22, 28, 200)
         border = QPen(TARGET_COLOR, 2) if self.active else QPen(QColor(255, 255, 255, 60), 1)
+        return bg, border, DIM_TEXT, TARGET_COLOR if self.active else TEXT_COLOR
+
+    def paintEvent(self, _e):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        r = self.rect().adjusted(1, 1, -1, -1)
+        bg, border, label_color, value_color = self.colors()
         p.setPen(border)
         p.setBrush(bg)
         p.drawRoundedRect(r, 6, 6)
         small, big = self._fonts()
         p.setFont(small)
-        p.setPen(DIM_TEXT)
+        p.setPen(label_color)
         fm_s = QFontMetrics(small)
         p.drawText(r.adjusted(10, 0, 0, 0), Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft,
                    fm_s.elidedText(self.label.upper(), Qt.TextElideMode.ElideRight, r.width() - 70))
         p.setFont(big)
-        p.setPen(TARGET_COLOR if self.active else TEXT_COLOR)
+        p.setPen(value_color)
         p.drawText(r.adjusted(0, 0, -10, 0), Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignRight,
-                   f"{self.heading:.0f}°")
+                   self.value_text())
         p.end()
 
 
+class PanelButton(PresetButton):
+    """A button in the preset style with one centred bold label (Long Path, Turn, Stop)."""
+
+    def __init__(self, label: str, tooltip: str = "", parent=None):
+        super().__init__(label, 0.0, "", parent)
+        self.setToolTip(tooltip)
+
+    def _label_font(self) -> QFont:
+        f = QFont(self.font())
+        f.setBold(True)
+        return f
+
+    def content_width(self) -> int:
+        return QFontMetrics(self._label_font()).horizontalAdvance(self.label) + 24
+
+    def paintEvent(self, _e):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        r = self.rect().adjusted(1, 1, -1, -1)
+        bg, border, _, text_color = self.colors()
+        p.setPen(border)
+        p.setBrush(bg)
+        p.drawRoundedRect(r, 6, 6)
+        p.setFont(self._label_font())
+        p.setPen(text_color)
+        p.drawText(r, Qt.AlignmentFlag.AlignCenter, self.label)
+        p.end()
+
+
+class LongPathButton(PanelButton):
+    """The Long Path toggle above the presets: solid yellow while on."""
+
+    def __init__(self, parent=None):
+        super().__init__("Long Path", "Reverse the antenna: turn 180° from its current heading. "
+                         "While on, later turns also go to the long path (Ctrl+L)", parent)
+        self.setCheckable(True)
+
+    def colors(self):
+        if not self.isChecked():
+            return super().colors()
+        bg = LONG_PATH_COLOR.lighter(115) if self.underMouse() and not self.isDown() else LONG_PATH_COLOR
+        dark = QColor(20, 20, 20)
+        return bg, QPen(LONG_PATH_COLOR.darker(130), 2), dark, dark
+
+
 class PresetPanel(QWidget):
-    """Vertical stack of preset buttons in the lower-right corner of a map."""
+    """The Long Path toggle above a vertical stack of preset buttons, lower-right corner of a map."""
 
     def __init__(self, view: "BaseMapView"):
         super().__init__(view)
@@ -179,11 +245,22 @@ class PresetPanel(QWidget):
         self._lay = QVBoxLayout(self)
         self._lay.setContentsMargins(0, 0, 0, 0)
         self._lay.setSpacing(4)
+        # always exactly as big as the buttons: never stretched, so never spread apart
+        self._lay.setSizeConstraint(QVBoxLayout.SizeConstraint.SetFixedSize)
+        self.long_path = LongPathButton(self)
+        self.long_path.clicked.connect(view.longPathToggled.emit)
+        self._lay.addWidget(self.long_path)
+        self._lay.addSpacing(4)
         self.buttons: list[PresetButton] = []
-        self.hide()
+        self.set_presets([])
 
     def set_presets(self, presets: list[tuple[int, str, float]]):
         for b in self.buttons:
+            # out of the layout now: deleteLater() alone leaves it there until the event loop
+            # runs, and the panel would size itself around old and new buttons together
+            self._lay.removeWidget(b)
+            b.hide()
+            b.setParent(None)
             b.deleteLater()
         self.buttons = []
         for slot, label, heading in presets:
@@ -191,12 +268,11 @@ class PresetPanel(QWidget):
             b.clicked.connect(lambda _=False, lb=label, h=heading: self._view.presetChosen.emit(lb, h))
             self._lay.addWidget(b)
             self.buttons.append(b)
-        if self.buttons:
-            w = max(b.content_width() for b in self.buttons)
-            for b in self.buttons:
-                b.setFixedSize(w, b.sizeHint().height())
+        every = [self.long_path, *self.buttons]
+        w = max(b.content_width() for b in every)
+        for b in every:
+            b.setFixedSize(w, b.sizeHint().height())
         self.adjustSize()
-        self.setVisible(bool(self.buttons))
 
     def refresh(self, target_bearing: float | None):
         for b in self.buttons:
@@ -205,12 +281,16 @@ class PresetPanel(QWidget):
 
 
 class BaseMapView(QWidget):
-    #: lat, lon, bearing (deg), distance (km). lat/lon are NaN for a bare bearing (long path).
+    #: lat, lon, bearing (deg), distance (km) -- a left-click on the map
     pointClicked = pyqtSignal(float, float, float, float)
+    #: right-click menu choice: lat, lon, short-path bearing, distance (km), long path?
+    pathChosen = pyqtSignal(float, float, float, float, bool)
     #: lat, lon, bearing, distance -- NaNs when the cursor is off the map
     hoverChanged = pyqtSignal(float, float, float, float)
     #: label, heading -- a preset button was pressed
     presetChosen = pyqtSignal(str, float)
+    #: the Long Path button was pressed: long path on?
+    longPathToggled = pyqtSignal(bool)
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -228,6 +308,8 @@ class BaseMapView(QWidget):
         self.rotor_connected = False
         self.target: tuple[float, float] | None = None
         self.target_bearing: float | None = None
+        # long-path mode: the short path it replaced -- (bearing, (lat, lon) or None)
+        self.short_path: tuple[float, tuple[float, float] | None] | None = None
 
         self._press_pos: QPointF | None = None
         self._last_drag_pos: QPointF | None = None
@@ -235,8 +317,14 @@ class BaseMapView(QWidget):
 
         self.heard = None                       # wsjtx.HeardStations, when listening
 
+        self.show_greyline = False
+        self.beamwidth = 30.0                   # degrees, total: the wedge drawn around the heading
+        self._night: QImage | None = None
+        self._night_key = None
+
         self.zoom_control = ZoomControl(self)
         self.preset_panel = PresetPanel(self)
+        self.control_panel: QWidget | None = None   # the app's Bearing/Grid/Stop panel, when on this view
 
     # ------------------------------------------------------- shared setters
     def set_location(self, lat: float, lon: float):
@@ -252,11 +340,20 @@ class BaseMapView(QWidget):
         self.rotor_az, self.rotor_connected = az, connected
         self.update()
 
-    def set_target(self, lat: float | None, lon: float | None, bearing: float | None):
+    def set_target(self, lat: float | None, lon: float | None, bearing: float | None,
+                   short_path: tuple[float, tuple[float, float] | None] | None = None):
         self.target = None if lat is None else (lat, lon)
         self.target_bearing = bearing
+        self.short_path = short_path
         self.preset_panel.refresh(bearing)
         self.update()
+
+    def set_beamwidth(self, degrees: float):
+        self.beamwidth = float(degrees)
+        self.update()
+
+    def set_long_path(self, on: bool):
+        self.preset_panel.long_path.setChecked(on)
 
     def set_units(self, units: str):
         self.units = units
@@ -346,6 +443,35 @@ class BaseMapView(QWidget):
         zc.move(self.width() - zc.width() - 8, 8)
         pp = self.preset_panel
         pp.move(self.width() - pp.width() - 8, self.height() - pp.height() - 8)
+        cp = self.control_panel
+        if cp is not None:
+            top = cp.corner.startswith("top")
+            y = 8 if top else self.height() - cp.height() - 8
+            if cp.corner.endswith("left"):
+                x = 8
+            else:   # right: beside the zoom buttons (top) or Long Path and presets (bottom)
+                beside = zc if top else pp
+                x = self.width() - beside.width() - 16 - cp.width()
+            cp.move(max(8, x), y)
+
+    def controls_at(self, corner: str) -> bool:
+        cp = self.control_panel
+        return cp is not None and cp.corner == corner
+
+    def top_inset(self) -> int:
+        """Pixels across the top taken by the control row, when it is on top of this view."""
+        cp = self.control_panel
+        return cp.height() + 8 if cp is not None and cp.corner.startswith("top") else 0
+
+    def bottom_inset(self) -> int:
+        """Pixels across the bottom taken by the control row, when it is at the bottom."""
+        cp = self.control_panel
+        return cp.height() + 8 if cp is not None and cp.corner.startswith("bottom") else 0
+
+    def overlays_changed(self):
+        """The control panel arrived, left or changed shape: re-lay out around it."""
+        self._place_overlays()
+        self.update()
 
     def resizeEvent(self, e):
         self._place_overlays()
@@ -371,6 +497,116 @@ class BaseMapView(QWidget):
             return None
         brg, dist = geo.bearing_distance(self.lat0, self.lon0, *ll)
         return ll[0], ll[1], brg, dist
+
+    # ------------------------------------------------------------ grey line
+    def set_show_greyline(self, on: bool):
+        self.show_greyline = on
+        self._night = self._night_key = None
+        self.update()
+
+    def screen_grid_latlon(self, px, py):
+        """(lat, lon, valid) numpy arrays for widget pixel coordinate arrays. Per projection."""
+        raise NotImplementedError
+
+    def project(self, lat: float, lon: float) -> QPointF | None:
+        """Widget point for a place, or None when it is off this map. Per projection."""
+        raise NotImplementedError
+
+    def projection_key(self):
+        """Anything that changes when the projection on screen moves or zooms."""
+        raise NotImplementedError
+
+    def project_line_point(self, lat: float, lon: float) -> QPointF | None:
+        """Like project(), for a vertex of a long line: views that clip by themselves may
+        return points off screen so a line still runs out to the edge."""
+        return self.project(lat, lon)
+
+    def paint_greyline(self, p: QPainter, clip: QPainterPath | None = None):
+        """Shade the night side of the Earth, fading through twilight (the grey line),
+        draw the sunrise/sunset line and mark the point where the sun is overhead."""
+        p.save()
+        if clip is not None:
+            p.setClipPath(clip)
+        self.paint_night(p)
+        self.paint_sun_and_terminator(p)
+        p.restore()
+
+    def _greyline_sub(self) -> tuple[float, float]:
+        """Subsolar point, to the minute (the shading is cached per minute too)."""
+        return geo.subsolar_point(int(time.time() // 60) * 60.0)
+
+    def paint_night(self, p: QPainter):
+        """The night shading alone (computed per pixel, so it wraps by itself)."""
+        if not self.show_greyline or not self.has_location:
+            return
+        minute = int(time.time() // 60)
+        key = (self.width(), self.height(), self.projection_key(), minute)
+        if key != self._night_key:
+            self._night = self._render_night(geo.subsolar_point(minute * 60.0))
+            self._night_key = key
+        if self._night is not None:
+            st = GREYLINE_STEP
+            p.save()
+            p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+            p.drawImage(QRectF(-st / 2, -st / 2, self._night.width() * st, self._night.height() * st),
+                        self._night)
+            p.restore()
+
+    def paint_sun_and_terminator(self, p: QPainter):
+        """The sunrise/sunset line and the sun marker (in the projection as it stands)."""
+        if not self.show_greyline or not self.has_location:
+            return
+        sub = self._greyline_sub()
+        p.save()
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        p.setPen(QPen(TERMINATOR_COLOR, 2))
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        for poly in self._terminator_polylines(sub):
+            p.drawPolyline(poly)
+        pt = self.project(*sub)
+        if pt is not None:
+            self._paint_sun(p, pt)
+        p.restore()
+
+    def _terminator_polylines(self, sub: tuple[float, float]) -> list[QPolygonF]:
+        """The terminator in screen space, split where it leaves the map or wraps at ±180°."""
+        lines, cur, prev_lon = [], [], None
+        for lat, lon in geo.terminator_points(*sub):
+            pt = self.project_line_point(lat, lon)
+            if pt is None or (prev_lon is not None and abs(lon - prev_lon) > 180.0):
+                if len(cur) > 1:
+                    lines.append(QPolygonF(cur))
+                cur = []
+            if pt is not None:
+                cur.append(pt)
+            prev_lon = lon
+        if len(cur) > 1:
+            lines.append(QPolygonF(cur))
+        return lines
+
+    def _render_night(self, sub: tuple[float, float]) -> QImage | None:
+        st = GREYLINE_STEP
+        nx, ny = self.width() // st + 2, self.height() // st + 2
+        if nx < 2 or ny < 2:
+            return None
+        px, py = np.meshgrid(np.arange(nx, dtype=np.float64) * st, np.arange(ny, dtype=np.float64) * st)
+        lat, lon, valid = self.screen_grid_latlon(px, py)
+        a = geo.night_fraction(geo.sun_elevation(lat, lon, *sub)) * NIGHT_ALPHA
+        a[~valid] = 0
+        a = a.astype(np.uint32)
+        r, g, b = (np.uint32(c) * a // 255 for c in NIGHT_RGB)    # premultiplied
+        argb = np.ascontiguousarray((a << 24) | (r << 16) | (g << 8) | b)
+        return QImage(argb.tobytes(), nx, ny, nx * 4, QImage.Format.Format_ARGB32_Premultiplied).copy()
+
+    def _paint_sun(self, p: QPainter, pt: QPointF):
+        p.setPen(QPen(SUN_COLOR, 1.5))
+        for i in range(8):
+            a = i * math.pi / 4
+            p.drawLine(QPointF(pt.x() + 8 * math.cos(a), pt.y() + 8 * math.sin(a)),
+                       QPointF(pt.x() + 12 * math.cos(a), pt.y() + 12 * math.sin(a)))
+        p.setPen(QPen(QColor(120, 80, 0), 1))
+        p.setBrush(SUN_COLOR)
+        p.drawEllipse(pt, 5.5, 5.5)
 
     # ---------------------------------------------------------- painting
     def paint_no_location(self, p: QPainter):
@@ -407,14 +643,16 @@ class BaseMapView(QWidget):
         if self.target_bearing is not None:
             rows.append(("TARGET", f"{self.target_bearing:.0f}°", TARGET_COLOR))
 
-        # translucent backing so the read-out stays legible over busy maps
+        # translucent backing so the read-out stays legible over busy maps;
+        # it sits below the control row when that is across the top
+        top = self.top_inset() if self.controls_at("top-left") else 0
         h = len(rows) * (fm_big.height() + fm_small.height() + 4) + 10
         w = max(fm_big.horizontalAdvance("888°"), fm_small.horizontalAdvance("TARGET")) + 20
         p.setPen(Qt.PenStyle.NoPen)
         p.setBrush(QColor(16, 22, 28, 170))
-        p.drawRoundedRect(6, 6, w, h, 6, 6)
+        p.drawRoundedRect(6, 6 + top, w, h, 6, 6)
 
-        x, y = 14, 12 + fm_small.ascent()
+        x, y = 14, 12 + top + fm_small.ascent()
         for label, value, color in rows:
             p.setFont(small)
             p.setPen(DIM_TEXT)
@@ -429,14 +667,16 @@ class BaseMapView(QWidget):
         right = self.width() - self.zoom_control.width() - 14   # leave room for the zoom buttons
         if title:
             tw = fm_small.horizontalAdvance(title)
+            ty = self.top_inset() if self.controls_at("top-right") else 0
             p.setPen(Qt.PenStyle.NoPen)
             p.setBrush(QColor(16, 22, 28, 170))
-            p.drawRoundedRect(right - tw - 16, 6, tw + 16, fm_small.height() + 8, 6, 6)
+            p.drawRoundedRect(right - tw - 16, 6 + ty, tw + 16, fm_small.height() + 8, 6, 6)
             p.setPen(DIM_TEXT)
-            p.drawText(QPointF(right - tw - 8, 10 + fm_small.ascent()), title)
+            p.drawText(QPointF(right - tw - 8, 10 + ty + fm_small.ascent()), title)
         if self.is_zoomed():
             p.setPen(DIM_TEXT)
-            p.drawText(QPointF(14, self.height() - 12), self.reset_hint())
+            bottom = self.bottom_inset() if self.controls_at("bottom-left") else 0
+            p.drawText(QPointF(14, self.height() - 12 - bottom), self.reset_hint())
 
     # ------------------------------------------------------------- input
     def wheelEvent(self, e):
@@ -516,8 +756,5 @@ class BaseMapView(QWidget):
         menu.addAction(a_sp)
         menu.addAction(a_lp)
         chosen = menu.exec(e.globalPos())
-        if chosen is a_sp:
-            self.pointClicked.emit(lat, lon, brg, dist)
-        elif chosen is a_lp:
-            self.pointClicked.emit(float("nan"), float("nan"), lp,
-                                   2 * math.pi * geo.EARTH_RADIUS_KM - dist)
+        if chosen in (a_sp, a_lp):
+            self.pathChosen.emit(lat, lon, brg, dist, chosen is a_lp)

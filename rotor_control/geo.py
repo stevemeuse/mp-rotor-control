@@ -117,6 +117,20 @@ def inverse_azeq_grid(lat0: float, lon0: float, xs, ys):
     return lat, lon, c <= math.pi
 
 
+def destination_grid(lat: float, lon: float, bearings, dists_rad):
+    """Vectorised destination(): every bearing (degrees) x every angular distance (radians).
+    Returns (lat, lon) numpy arrays of shape (len(bearings), len(dists_rad))."""
+    import numpy as np
+
+    th = np.radians(np.asarray(bearings, dtype=np.float64))[:, np.newaxis]
+    d = np.asarray(dists_rad, dtype=np.float64)[np.newaxis, :]
+    p1, l1 = math.radians(lat), math.radians(lon)
+    sin_p2 = np.clip(math.sin(p1) * np.cos(d) + math.cos(p1) * np.sin(d) * np.cos(th), -1.0, 1.0)
+    p2 = np.arcsin(sin_p2)
+    l2 = l1 + np.arctan2(np.sin(th) * np.sin(d) * math.cos(p1), np.cos(d) - math.sin(p1) * sin_p2)
+    return np.degrees(p2), (np.degrees(l2) + 540.0) % 360.0 - 180.0
+
+
 def great_circle_points(lat: float, lon: float, bearing: float, max_km: float,
                         step_km: float = 40.0) -> list[tuple[float, float]]:
     """Points (lat, lon) along a great circle starting at a point on a bearing."""
@@ -129,3 +143,54 @@ def great_circle_points(lat: float, lon: float, bearing: float, max_km: float,
 
 
 HALF_CIRCUMFERENCE_KM = math.pi * EARTH_RADIUS_KM
+
+
+# ------------------------------------------------------------------ the sun
+#: twilight depth (degrees below the horizon) over which the night shading fades in;
+#: 12° is nautical twilight -- the band where the "grey line" is
+TWILIGHT_DEG = 12.0
+
+
+def subsolar_point(unix_time: float) -> tuple[float, float]:
+    """(lat, lon) where the sun is directly overhead at a UNIX time (UTC seconds).
+
+    Low-precision solar position from the US Naval Observatory's approximation:
+    good to about 0.1 degree over this century, far finer than the grey line itself.
+    """
+    d = unix_time / 86400.0 + 2440587.5 - 2451545.0        # days since J2000.0
+    g = math.radians((357.529 + 0.98560028 * d) % 360.0)   # mean anomaly
+    q = (280.459 + 0.98564736 * d) % 360.0                 # mean longitude
+    ecl_lon = math.radians(q + 1.915 * math.sin(g) + 0.020 * math.sin(2 * g))
+    obliquity = math.radians(23.439 - 0.00000036 * d)
+    ra = math.degrees(math.atan2(math.cos(obliquity) * math.sin(ecl_lon), math.cos(ecl_lon)))
+    dec = math.degrees(math.asin(math.sin(obliquity) * math.sin(ecl_lon)))
+    gmst = (280.46061837 + 360.98564736629 * d) % 360.0    # Greenwich sidereal time, degrees
+    lon = (ra - gmst + 540.0) % 360.0 - 180.0
+    return dec, lon
+
+
+def sun_elevation(lat, lon, sub_lat: float, sub_lon: float):
+    """Sun elevation in degrees at (lat, lon) -- floats or numpy arrays -- given the
+    subsolar point. Ignores refraction (about half a degree at the horizon)."""
+    import numpy as np
+
+    la, sla = np.radians(lat), math.radians(sub_lat)
+    s = (np.sin(la) * math.sin(sla)
+         + np.cos(la) * math.cos(sla) * np.cos(np.radians(np.asarray(lon) - sub_lon)))
+    return np.degrees(np.arcsin(np.clip(s, -1.0, 1.0)))
+
+
+def terminator_points(sub_lat: float, sub_lon: float, step_deg: float = 0.5) -> list[tuple[float, float]]:
+    """The sunrise/sunset line: points (lat, lon) 90° from the subsolar point, in order
+    around the circle (closed: the last point repeats the first)."""
+    n = int(round(360.0 / step_deg))
+    return [destination(sub_lat, sub_lon, i * step_deg, math.pi / 2) for i in range(n + 1)]
+
+
+def night_fraction(elevation):
+    """0 in daylight, rising through twilight to 1 in full night. It darkens quickly just
+    past the sunrise/sunset line, then eases into full night."""
+    import numpy as np
+
+    t = np.clip(-np.asarray(elevation) / TWILIGHT_DEG, 0.0, 1.0)
+    return 1.0 - (1.0 - t) ** 3                             # cubic ease-out

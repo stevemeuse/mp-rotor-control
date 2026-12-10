@@ -29,11 +29,14 @@ It can also highlight the map based on WSJT/JTDX UDP broadcast packets:
 ## Overview
 
 A Linux desktop program for antenna rotors. It shows a great-circle (azimuthal-equidistant)
-world map centred on your Maidenhead grid square, plus regional North America and Western
-Europe maps with a Maidenhead grid overlay, and draws the rotor's current heading on them.
-Click anywhere on a map to turn the antenna there. Controllers are driven through
-[Hamlib](https://hamlib.github.io/), so every rotor Hamlib supports works.
-It can also listen to WSJT-X, JTDX or MSHV and highlight the grid squares of the
+world map centred on your Maidenhead grid square, plus regional North America, Western
+Europe, Asia / Pacific and Australia / New Zealand maps with a Maidenhead grid overlay,
+and draws the rotor's current heading on them. Click anywhere on a map to turn the
+antenna there, and press **Long Path** to reverse the antenna 180° onto the long path.
+Controllers are driven through [Hamlib](https://hamlib.github.io/), so every rotor
+Hamlib supports works.
+It can shade the night side of the Earth to show the grey line, and
+it can also listen to WSJT-X, JTDX or MSHV and highlight the grid squares of the
 stations you're hearing, with CQ callers shown brightest.
 
 Built with Python 3 + Qt 6 (PyQt6), using only distro packages (no virtualenv). It runs on

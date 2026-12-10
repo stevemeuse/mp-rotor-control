@@ -11,10 +11,10 @@ import math
 
 import numpy as np
 from PyQt6.QtCore import QPointF, QRectF, Qt, QTimer
-from PyQt6.QtGui import QColor, QFont, QFontMetrics, QImage, QPainter, QPen, QPolygonF
+from PyQt6.QtGui import QColor, QFont, QFontMetrics, QImage, QPainter, QPainterPath, QPen, QPolygonF
 
 from . import geo
-from .basemap import BG_COLOR, TARGET_COLOR, TEXT_COLOR, BaseMapView
+from .basemap import BG_COLOR, SHORT_PATH_COLOR, TARGET_COLOR, TEXT_COLOR, BaseMapView
 
 RING_COLOR = QColor(255, 255, 255, 70)
 SPACE_COLOR = QColor("#1a232c")
@@ -70,10 +70,12 @@ class WorldView(BaseMapView):
 
     # --------------------------------------------------------- geometry
     def _radius(self) -> float:
-        return max(50.0, min(self.width(), self.height()) / 2.0 - 34.0)
+        free = self.height() - self.top_inset() - self.bottom_inset()
+        return max(50.0, min(self.width(), free) / 2.0 - 34.0)
 
     def _center(self) -> QPointF:
-        return QPointF(self.width() / 2.0, self.height() / 2.0)
+        # the globe sits in the space the control row leaves free, above or below it
+        return QPointF(self.width() / 2.0, (self.height() + self.top_inset() - self.bottom_inset()) / 2.0)
 
     def _rad_per_px(self) -> float:
         return self.range_rad / self._radius()
@@ -99,6 +101,23 @@ class WorldView(BaseMapView):
         c = self._center()
         a = math.radians(brg)
         return QPointF(c.x() + r * math.sin(a), c.y() - r * math.cos(a))
+
+    def screen_grid_latlon(self, px, py):
+        c = self._center()
+        s = self._rad_per_px()
+        xs, ys = (px - c.x()) * s, (c.y() - py) * s
+        lat, lon, valid = geo.inverse_azeq_grid(self.lat0, self.lon0, xs, ys)
+        return lat, lon, valid & (np.hypot(xs, ys) <= self.range_rad)
+
+    def project(self, lat: float, lon: float) -> QPointF | None:
+        return self.geo_to_screen(lat, lon)
+
+    def projection_key(self):
+        return self.lat0, self.lon0, self.range_rad, self.top_inset(), self.bottom_inset()
+
+    def overlays_changed(self):
+        super().overlays_changed()
+        self._schedule()           # the globe may have moved or changed size
 
     def _edge_point(self, bearing: float, radius: float | None = None) -> QPointF:
         r = self._radius() if radius is None else radius
@@ -179,6 +198,9 @@ class WorldView(BaseMapView):
             p.end()
             return
 
+        globe = QPainterPath()
+        globe.addEllipse(c, R, R)
+        self.paint_greyline(p, globe)
         self._paint_heard(p, R)
         self._paint_rings(p, c, R)
         self._paint_azimuth_scale(p, c, R)
@@ -258,8 +280,11 @@ class WorldView(BaseMapView):
             return
         color = self.rotor_color()
         end = self._edge_point(self.rotor_az)
-        # soft beam wedge (+/- 15 degrees) for orientation at a glance
-        wedge = QPolygonF([c] + [self._edge_point(self.rotor_az + a) for a in range(-15, 16, 3)])
+        # soft beam wedge, the antenna's beamwidth wide, for orientation at a glance
+        half = self.beamwidth / 2.0
+        n = max(2, math.ceil(self.beamwidth / 2.0))
+        wedge = QPolygonF([c] + [self._edge_point(self.rotor_az - half + i * self.beamwidth / n)
+                                 for i in range(n + 1)])
         beam = QColor(color)
         beam.setAlpha(40)
         p.setPen(Qt.PenStyle.NoPen)
@@ -281,6 +306,11 @@ class WorldView(BaseMapView):
     def _paint_target(self, p: QPainter, c: QPointF, R: float):
         if self.target_bearing is None:
             return
+        if self.short_path is not None:
+            brg, place = self.short_path
+            end = self.geo_to_screen(*place) if place is not None else None
+            p.setPen(QPen(SHORT_PATH_COLOR, 3))
+            p.drawLine(c, end if end is not None else self._edge_point(brg))
         pen = QPen(TARGET_COLOR, 2, Qt.PenStyle.DashLine)
         p.setPen(pen)
         p.drawLine(c, self._edge_point(self.target_bearing))

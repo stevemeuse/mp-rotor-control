@@ -1,5 +1,5 @@
 Name:           mp-rotor-control
-Version:        1.6.0
+Version:        1.7.0
 Release:        1%{?dist}
 Summary:        Antenna rotor control on a great-circle world map
 License:        GPL-3.0-or-later AND LicenseRef-Public-Domain
@@ -52,6 +52,15 @@ make install DESTDIR=%{buildroot} PREFIX=%{_prefix} PYTHON=%{__python3}
 %{_mandir}/man1/%{name}.1*
 
 %changelog
+* Thu Dec 10 2026 Steve Meuse (N1JFU) <stevemeuse@users.noreply.github.com> - 1.7.0-1
+- New Long Path button above the preset buttons: reverses the antenna 180° from its current heading, and keeps later turns on the long path until pressed again. It turns yellow while on. Shortcut Ctrl+L.
+- Grey line: the night side of the Earth is shaded on every map, fading through twilight, with the sunrise/sunset line drawn and a marker where the sun is overhead. Turn it on or off with View > Grey line.
+- The Bearing, Grid and Stop controls moved from the toolbar onto the map, in a row in the same style as the preset buttons. View > Controls position puts the row in any corner. The connection status moved to the status bar.
+- New Antenna beamwidth setting (Setup): the shaded beam around the rotor heading is drawn that wide, and the regional maps now show the beam too, with great-circle edges.
+- New regional views: Asia / Pacific (Ctrl+4), centred near Japan and reaching South-East Asia, and Australia / New Zealand (Ctrl+5). The beam on regional maps now carries on cleanly across the 180° meridian.
+- Regional maps wrap east-west: pan across the 180° meridian, or right round the world, without hitting an edge.
+- Fixed: after changing settings, the preset buttons on the other maps were spread apart.
+
 * Tue Dec 08 2026 Steve Meuse (N1JFU) <stevemeuse@users.noreply.github.com> - 1.6.0-1
 - Highlight the grid squares of stations heard by WSJT-X, JTDX or MSHV (UDP broadcasts). Stations calling CQ are brighter, squares fade out over a configurable time, and hovering a square lists the stations heard there.
 - New Setup > WSJT-X tab: turn listening on or off, choose the UDP port and an optional multicast group for sharing WSJT-X with other programs, and set the fade time.

@@ -28,6 +28,9 @@ class Settings:
     show_rings: bool = True
     show_grid: bool = True
     show_states: bool = True
+    show_greyline: bool = True        # day/night shading and grey line on every map
+    beamwidth_deg: int = 30           # antenna beamwidth (total, degrees) drawn around the heading
+    controls_position: str = "top-left"   # Bearing/Grid/Stop row: top-left|top-right|bottom-left|bottom-right
     auto_connect: bool = True
     presets_json: str = "[]"          # [[label, heading], ...] -- use .presets
     wsjtx_enabled: bool = False       # listen for WSJT-X/JTDX/MSHV UDP broadcasts

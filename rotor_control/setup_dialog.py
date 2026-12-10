@@ -49,6 +49,15 @@ class SetupDialog(QDialog):
         self.units.addItem("Miles", "mi")
         self.units.setCurrentIndex(0 if settings.units == "km" else 1)
         sf.addRow("Distance units:", self.units)
+        self.beamwidth = QSpinBox()
+        self.beamwidth.setRange(5, 180)
+        self.beamwidth.setSuffix("°")
+        self.beamwidth.setValue(settings.beamwidth_deg)
+        self.beamwidth.setToolTip("Total width of the antenna's main lobe (half-power, −3 dB), "
+                                  "drawn as a wedge around the rotor heading.\n"
+                                  "Roughly: 3-element Yagi 60-70°, 5-element 45-50°, "
+                                  "long Yagi or stacked array 25-35°.")
+        sf.addRow("Antenna beamwidth:", self.beamwidth)
         main.addWidget(station)
 
         # ------------------------------------------------------- connection
@@ -335,6 +344,7 @@ class SetupDialog(QDialog):
         s.heard_fade_min = self.heard_fade.value()
         s.grid = geo.normalize_grid(g)
         s.units = self.units.currentData()
+        s.beamwidth_deg = self.beamwidth.value()
         s.connection = "serial" if self.rb_serial.isChecked() else "network"
         if self.model.currentData() is not None:
             s.rotor_model = int(self.model.currentData())

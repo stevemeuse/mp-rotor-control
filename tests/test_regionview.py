@@ -67,3 +67,72 @@ class RegionViewTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class PresetPanelTests(unittest.TestCase):
+    def test_reapplying_presets_keeps_buttons_tight(self):
+        # Setup > OK re-applies the presets on every map, including the hidden ones. The old
+        # buttons must not stretch the panel, or the new ones spread out to fill it.
+        v = RegionView(REGIONS[0])
+        v.resize(1000, 800)
+        presets = [(1, "EU", 55.0), (2, "SA", 180.0), (3, "VK", 245.0)]
+        v.set_presets(presets)
+        fresh = v.preset_panel.height()
+        for again in (presets, presets[:1], presets):      # same, fewer, more again
+            v.set_presets(again)
+        pp = v.preset_panel
+        self.assertEqual(pp.height(), fresh)
+        ys = [b.y() for b in [pp.long_path, *pp.buttons]]
+        gaps = [b - a for a, b in zip(ys[1:], ys[2:])]
+        self.assertEqual(len(set(gaps)), 1, ys)              # presets evenly and tightly stacked
+        self.assertEqual(gaps[0], pp.buttons[0].height() + 4)
+
+
+class WrapTests(unittest.TestCase):
+    """Regional maps wrap east-west: no edge at ±180°, and panning can go on forever."""
+
+    def make(self, key):
+        v = RegionView(next(r for r in REGIONS if r.key == key))
+        v.resize(1000, 800)
+        v.fit()
+        v.set_location(*geo.grid_to_latlon("FN42la"))
+        return v
+
+    def test_no_edge_at_the_date_line(self):
+        v = self.make("asia_pacific")
+        # just east of 180° (Fiji / Tonga longitudes) is a real place, not off the map
+        lat, lon = v.screen_to_latlon(v.to_screen(-18.0, 181.5))
+        self.assertAlmostEqual(lat, -18.0, places=6)
+        self.assertAlmostEqual(lon, -178.5, places=6)
+
+    def test_pan_round_the_world(self):
+        v = self.make("western_europe")
+        centre = QPointF(500, 400)
+        start = v.screen_to_latlon(centre)
+        world_px = 360.0 * v.ppd * v.kx
+        for _ in range(3):                          # three times round, westward
+            v.drag_by(world_px, 0)
+        back = v.screen_to_latlon(centre)
+        self.assertAlmostEqual(back[0], start[0], places=6)
+        self.assertAlmostEqual(back[1], start[1], places=6)
+
+    def test_copies_cover_the_screen(self):
+        v = self.make("asia_pacific")
+        v.drag_by(-400, 0)                          # look east, across 180°
+        shifts = v._copies()
+        self.assertIn(0.0, shifts)
+        self.assertIn(360.0, shifts)
+        for x in range(0, 1001, 50):                # every column shows some copy of the globe
+            lat, lon = v._unwrapped_latlon(QPointF(x, 400))
+            self.assertTrue(any(-180.0 <= lon - s <= 180.0 for s in shifts), (x, lon, shifts))
+
+    def test_zoom_anchor_holds_across_the_date_line(self):
+        v = self.make("asia_pacific")
+        v.drag_by(-400, 0)
+        anchor = QPointF(900, 300)
+        before = v.screen_to_latlon(anchor)
+        for _ in range(5):
+            v.zoom(0.8, anchor)
+        after = v.screen_to_latlon(anchor)
+        self.assertAlmostEqual(after[0], before[0], places=6)
+        self.assertAlmostEqual(after[1], before[1], places=6)

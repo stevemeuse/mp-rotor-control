@@ -1,4 +1,4 @@
-"""Regional map (e.g. North America, Western Europe) with a Maidenhead grid.
+"""Regional map (North America, Western Europe, Asia / Pacific, ...) with a Maidenhead grid.
 
 Projection: equidistant cylindrical with the region's mid-latitude as the
 standard parallel (x = lon * cos(lat_ref), y = lat). Maidenhead fields,
@@ -11,11 +11,13 @@ from __future__ import annotations
 
 import math
 
+import numpy as np
+
 from PyQt6.QtCore import QPointF, QRectF, Qt, QTimer
-from PyQt6.QtGui import QColor, QFont, QFontMetrics, QPainter, QPen, QPixmap, QPolygonF, QTransform
+from PyQt6.QtGui import QColor, QFont, QFontMetrics, QPainter, QPainterPath, QPen, QPixmap, QPolygonF, QTransform
 
 from . import geo
-from .basemap import BG_COLOR, STATION_COLOR, TARGET_COLOR, BaseMapView
+from .basemap import BG_COLOR, SHORT_PATH_COLOR, STATION_COLOR, TARGET_COLOR, BaseMapView
 from .maps import OCEAN
 from .regions import Region
 
@@ -48,6 +50,9 @@ class RegionView(BaseMapView):
         self._base_key = None
         self._base_transform: QTransform | None = None
         self._rerender = QTimer(self, singleShot=True, interval=60, timeout=self._render_base)
+        self._beam_key = None                   # cached great-circle points of the beam
+        self._shift = 0.0                       # longitude offset of the copy being painted
+        self._beam_ll = None
 
     # ------------------------------------------------------------ options
     def set_show_grid(self, on: bool):
@@ -62,29 +67,62 @@ class RegionView(BaseMapView):
         self._invalidate()
 
     # -------------------------------------------------------- projection
+    # The map wraps east-west: the world is drawn once per copy that is on screen, side by
+    # side. While a copy is painted, self._shift is its offset in degrees of longitude, and
+    # to_screen(), transform() and _visible() all work in that copy. clon is never wrapped
+    # back into -180..180 (that would move the cached base map), so it can run on forever.
+
     def transform(self) -> QTransform:
-        """lon/lat -> widget pixels."""
+        """lon/lat -> widget pixels (for the copy being painted)."""
         sx = self.ppd * self.kx
         return QTransform(sx, 0, 0, -self.ppd,
-                          self.width() / 2.0 - self.clon * sx,
+                          self.width() / 2.0 - (self.clon - self._shift) * sx,
                           self.height() / 2.0 + self.clat * self.ppd)
 
     def to_screen(self, lat: float, lon: float) -> QPointF:
-        return QPointF(self.width() / 2.0 + (lon - self.clon) * self.ppd * self.kx,
+        return QPointF(self.width() / 2.0 + (lon + self._shift - self.clon) * self.ppd * self.kx,
                        self.height() / 2.0 - (lat - self.clat) * self.ppd)
 
+    def _unwrapped_latlon(self, pos: QPointF) -> tuple[float, float]:
+        """(lat, lon) under a widget point, lon not wrapped (it continues past ±180)."""
+        return (self.clat - (pos.y() - self.height() / 2.0) / self.ppd,
+                self.clon + (pos.x() - self.width() / 2.0) / (self.ppd * self.kx))
+
     def screen_to_latlon(self, pos: QPointF):
-        lon = self.clon + (pos.x() - self.width() / 2.0) / (self.ppd * self.kx)
-        lat = self.clat - (pos.y() - self.height() / 2.0) / self.ppd
-        if not (-90.0 <= lat <= 90.0 and -180.0 <= lon <= 180.0):
+        lat, lon = self._unwrapped_latlon(pos)
+        if not -90.0 <= lat <= 90.0:
             return None
-        return lat, lon
+        return lat, (lon + 180.0) % 360.0 - 180.0
+
+    def screen_grid_latlon(self, px, py):
+        lon = self.clon + (px - self.width() / 2.0) / (self.ppd * self.kx)
+        lat = self.clat - (py - self.height() / 2.0) / self.ppd
+        return lat, (lon + 180.0) % 360.0 - 180.0, (lat >= -90.0) & (lat <= 90.0)
+
+    def _copies(self) -> list[float]:
+        """Longitude offsets of the copies of the world that are (partly) on screen."""
+        w2 = self.width() / 2.0 / (self.ppd * self.kx)
+        k0 = math.ceil((self.clon - w2 - 180.0) / 360.0)
+        k1 = math.floor((self.clon + w2 + 180.0) / 360.0)
+        return [360.0 * k for k in range(k0, k1 + 1)]
+
+    def project(self, lat: float, lon: float) -> QPointF | None:
+        pt = self.to_screen(lat, lon)
+        return pt if self.rect().adjusted(-12, -12, 12, 12).contains(pt.toPoint()) else None
+
+    def projection_key(self):
+        return self.clat, self.clon, self.ppd
+
+    def project_line_point(self, lat: float, lon: float) -> QPointF | None:
+        return self.to_screen(lat, lon)          # the painter clips to the widget
 
     def _visible(self):
-        """(lon_min, lon_max, lat_min, lat_max) of the widget, clamped to the globe."""
+        """(lon_min, lon_max, lat_min, lat_max) of the widget within the copy being painted,
+        clamped to the globe."""
         w2 = self.width() / 2.0 / (self.ppd * self.kx)
         h2 = self.height() / 2.0 / self.ppd
-        return (max(-180.0, self.clon - w2), min(180.0, self.clon + w2),
+        c = self.clon - self._shift
+        return (max(-180.0, c - w2), min(180.0, c + w2),
                 max(-90.0, self.clat - h2), min(90.0, self.clat + h2))
 
     # ------------------------------------------------------ zoom and pan
@@ -115,7 +153,7 @@ class RegionView(BaseMapView):
 
     def zoom(self, factor: float, anchor: QPointF | None = None):
         anchor = anchor or QPointF(self.width() / 2.0, self.height() / 2.0)
-        before = self.screen_to_latlon(anchor) or (self.clat, self.clon)
+        before = self._unwrapped_latlon(anchor)
         new_ppd = min(MAX_PX_PER_DEG, max(self._fit_ppd() * 0.5, self.ppd / factor))
         if abs(new_ppd - self.ppd) < 1e-9:
             return
@@ -138,7 +176,7 @@ class RegionView(BaseMapView):
         self._invalidate()
 
     def _clamp_center(self):
-        self.clon = min(180.0, max(-180.0, self.clon))
+        # east-west is unlimited (the map wraps); north-south stops near the poles
         self.clat = min(85.0, max(-85.0, self.clat))
 
     def resizeEvent(self, e):
@@ -171,15 +209,17 @@ class RegionView(BaseMapView):
         pm.setDevicePixelRatio(dpr)
         pm.fill(BG_COLOR)
         p = QPainter(pm)
-        t = self.transform()
-        # ocean only where the globe is (outside +-180 / +-90 stays background)
-        globe = t.mapRect(QRectF(-180.0, -90.0, 360.0, 180.0))
-        p.setClipRect(globe)
-        p.fillRect(globe, OCEAN)
-        self.map_data.draw(p, t, lakes=True, states=self.show_states,
-                           line_width=1.0 if self.ppd < 40 else 1.4)
+        for self._shift in self._copies():
+            t = self.transform()
+            # ocean only where the globe is (beyond the poles stays background)
+            globe = t.mapRect(QRectF(-180.0, -90.0, 360.0, 180.0))
+            p.setClipRect(globe)
+            p.fillRect(globe, OCEAN)
+            self.map_data.draw(p, t, lakes=True, states=self.show_states,
+                               line_width=1.0 if self.ppd < 40 else 1.4)
+        self._shift = 0.0
         p.end()
-        self._base, self._base_key, self._base_transform = pm, key, t
+        self._base, self._base_key, self._base_transform = pm, key, self.transform()
         self.update()
 
     # ----------------------------------------------------------- painting
@@ -201,20 +241,25 @@ class RegionView(BaseMapView):
             self._rerender.start()
 
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
-        if self.has_location:
-            self._paint_own_square(p)
-        self._paint_heard(p)
-        if self.show_grid:
-            self._paint_grid(p)
+        self.paint_night(p)                  # per pixel, so it wraps by itself: once
+        for self._shift in self._copies():  # everything else once per copy of the world
+            self.paint_sun_and_terminator(p)
+            if self.has_location:
+                self._paint_own_square(p)
+            self._paint_heard(p)
+            if self.show_grid:
+                self._paint_grid(p)
+            if self.has_location:
+                self._paint_target(p)
+                self._paint_rotor(p)
+                st = self.to_screen(self.lat0, self.lon0)
+                if self.rect().contains(st.toPoint()):
+                    self.paint_station(p, st)
+        self._shift = 0.0
         if not self.has_location:
             self.paint_no_location(p)
             p.end()
             return
-        self._paint_target(p)
-        self._paint_rotor(p)
-        st = self.to_screen(self.lat0, self.lon0)
-        if self.rect().contains(st.toPoint()):
-            self.paint_station(p, st)
         self.paint_hud(p, self.title)
         p.end()
 
@@ -340,10 +385,56 @@ class RegionView(BaseMapView):
             out.append(cur)
         return out
 
+    def _beam_shape(self) -> tuple[QPainterPath, list[QPolygonF]]:
+        """The beam (beamwidth wide around the rotor heading) as a fill path plus its two
+        edge lines, all following great circles. Longitudes are unwrapped so the shape is
+        continuous across ±180°; the painter draws it again one world-width to each side."""
+        bw = self.beamwidth
+        key = (self.rotor_az, bw, self.lat0, self.lon0)
+        if key != self._beam_key:
+            n = max(2, math.ceil(bw / 3.0))
+            bearings = self.rotor_az - bw / 2.0 + np.arange(n + 1) * (bw / n)
+            dists = np.linspace(0.0, math.pi, 81)
+            lat, lon = geo.destination_grid(self.lat0, self.lon0, bearings, dists)
+            # every ray starts at the station, so unwrapping each one keeps them all aligned
+            lon = np.degrees(np.unwrap(np.radians(lon), axis=1))
+            self._beam_ll = (lat, lon)
+            self._beam_key = key
+        lat, lon = self._beam_ll
+        sx = self.ppd * self.kx
+        xs = self.width() / 2.0 + (lon + self._shift - self.clon) * sx     # in the copy being painted
+        ys = self.height() / 2.0 - (lat - self.clat) * self.ppd
+        rays = [[QPointF(x, y) for x, y in zip(xs[i], ys[i])] for i in range(lat.shape[0])]
+        path = QPainterPath()
+        path.setFillRule(Qt.FillRule.WindingFill)
+        for i in range(len(rays) - 1):
+            path.addPolygon(QPolygonF(rays[i] + rays[i + 1][::-1]))
+        return path, [QPolygonF(rays[0]), QPolygonF(rays[-1])]
+
     def _paint_rotor(self, p: QPainter):
         if self.rotor_az is None:
             return
         color = self.rotor_color()
+        # the beam: soft fill between faint great-circle edges, drawn once per world-width
+        # so it carries on across ±180°, and clipped to the map
+        path, edges = self._beam_shape()
+        path = path.simplified()
+        beam = QColor(color)
+        beam.setAlpha(40)
+        edge = QColor(color)
+        edge.setAlpha(110)
+        world = 360.0 * self.ppd * self.kx
+        p.save()
+        p.setClipRect(self.transform().mapRect(QRectF(-180.0, -90.0, 360.0, 180.0)))
+        for shift in (-world, 0.0, world):
+            p.translate(shift, 0)
+            p.fillPath(path, beam)
+            p.setPen(QPen(edge, 1))
+            p.setBrush(Qt.BrushStyle.NoBrush)
+            for poly in edges:
+                p.drawPolyline(poly)
+            p.translate(-shift, 0)
+        p.restore()
         halo = QColor(0, 0, 0, 110)
         lines = self._gc_polylines(self.rotor_az, geo.HALF_CIRCUMFERENCE_KM)
         for pen in (QPen(halo, 6, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap),
@@ -371,6 +462,14 @@ class RegionView(BaseMapView):
     def _paint_target(self, p: QPainter):
         if self.target_bearing is None:
             return
+        if self.short_path is not None:
+            brg, place = self.short_path
+            sp_dist = (geo.bearing_distance(self.lat0, self.lon0, *place)[1] if place is not None
+                       else geo.HALF_CIRCUMFERENCE_KM)
+            p.setPen(QPen(SHORT_PATH_COLOR, 3))
+            p.setBrush(Qt.BrushStyle.NoBrush)
+            for poly in self._gc_polylines(brg, sp_dist):
+                p.drawPolyline(poly)
         if self.target is not None:
             _, dist = geo.bearing_distance(self.lat0, self.lon0, *self.target)
         else:

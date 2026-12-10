@@ -6,22 +6,23 @@ import math
 import sys
 from pathlib import Path
 
-from PyQt6.QtCore import QCoreApplication, QRegularExpression, Qt, QUrl
-from PyQt6.QtGui import (QAction, QActionGroup, QDesktopServices, QIcon, QKeySequence,
-                         QRegularExpressionValidator, QShortcut)
-from PyQt6.QtCore import QTimer
-from PyQt6.QtWidgets import (QApplication, QDialog, QDoubleSpinBox, QLabel, QLineEdit, QMainWindow,
-                             QMessageBox, QPushButton, QStackedWidget, QStatusBar, QTextBrowser,
-                             QToolBar, QVBoxLayout)
+from PyQt6.QtCore import QCoreApplication, Qt, QTimer, QUrl
+from PyQt6.QtGui import QAction, QActionGroup, QDesktopServices, QIcon, QKeySequence, QShortcut
+from PyQt6.QtWidgets import (QApplication, QDialog, QLabel, QMainWindow, QMessageBox, QStackedWidget,
+                             QStatusBar, QTextBrowser, QVBoxLayout)
 
 from . import __author__, __url__, __version__, geo, hamlib, maps, wsjtx
 from .mapview import WorldView
+from .controlpanel import ControlPanel
 from .regions import REGIONS
 from .regionview import RegionView
 from .settings import Settings
 from .setup_dialog import SetupDialog
 
 ROOT = Path(__file__).resolve().parent.parent
+#: where the Bearing / Grid / Stop row can sit on the map (View ▸ Controls position)
+CONTROL_POSITIONS = [("top-left", "&Top left"), ("top-right", "Top &right"),
+                     ("bottom-left", "&Bottom left"), ("bottom-right", "Bottom ri&ght")]
 DOCS = ROOT / "docs" / "USER_GUIDE.md"
 ICON = ROOT / "data" / "mp-rotor-control.svg"
 
@@ -41,10 +42,16 @@ class MainWindow(QMainWindow):
         self.stack = QStackedWidget()
         for v in self.views:
             v.pointClicked.connect(self._on_map_clicked)
+            v.pathChosen.connect(self._on_path_chosen)
+            v.longPathToggled.connect(self.set_long_path)
             v.hoverChanged.connect(self._on_hover)
             v.presetChosen.connect(self.turn_to_preset)
             self.stack.addWidget(v)
         self.setCentralWidget(self.stack)
+        # the last place asked for (short-path bearing, lat, lon, label); long-path mode flips it
+        self._request: tuple[float, float | None, float | None, str] | None = None
+        self.long_path = False
+        QShortcut(QKeySequence("Ctrl+L"), self, activated=lambda: self.set_long_path(not self.long_path))
 
         self.rotor = hamlib.RotorClient(self)
         self.rotor.connectedChanged.connect(self._on_connected_changed)
@@ -61,7 +68,7 @@ class MainWindow(QMainWindow):
         self._heard_fade = QTimer(self, interval=20_000, timeout=self._refresh_heard)
 
         self._build_menus()
-        self._build_toolbar()
+        self._build_controls()
         self._build_statusbar()
 
         self._apply_station()
@@ -69,6 +76,12 @@ class MainWindow(QMainWindow):
         for v in self.views:
             v.set_units(self.settings.units)
         self.world.set_show_rings(self.settings.show_rings)
+        self._apply_beamwidth()
+        # the grey line creeps west a quarter of a degree a minute: repaint once a minute
+        self._greyline_tick = QTimer(self, interval=60_000,
+                                     timeout=lambda: self.map.update() if self.settings.show_greyline else None)
+        self._greyline_tick.start()
+        self._apply_greyline(self.settings.show_greyline)
         for r in self.regions:
             r.set_show_grid(self.settings.show_grid)
             r.set_show_states(self.settings.show_states)
@@ -122,6 +135,15 @@ class MainWindow(QMainWindow):
         self._toggle_action(view, "&State / province borders (regional views)", "show_states",
                             lambda on: [r.set_show_states(on) for r in self.regions])
         self._toggle_action(view, "Distance &rings (world view)", "show_rings", self.world.set_show_rings)
+        self._toggle_action(view, "Gr&ey line (day / night)", "show_greyline", self._apply_greyline)
+        pos_menu = view.addMenu("Controls &position")
+        self.position_group = QActionGroup(self)
+        for key, text in CONTROL_POSITIONS:
+            a = QAction(text, self, checkable=True)
+            a.setChecked(key == self.settings.controls_position)
+            a.triggered.connect(lambda _=False, k=key: self._apply_controls_position(k))
+            self.position_group.addAction(a)
+            pos_menu.addAction(a)
         self.act_clear_heard = view.addAction("&Clear heard grid squares", self.clear_heard)
         view.addSeparator()
         view.addAction("Zoom &in", lambda: self.map.zoom(0.8)).setShortcut(QKeySequence.StandardKey.ZoomIn)
@@ -156,6 +178,13 @@ class MainWindow(QMainWindow):
         if key not in self.view_keys:
             key = "world"
         i = self.view_keys.index(key)
+        for v in self.views:
+            v.control_panel = None
+        view = self.views[i]
+        self.controls.setParent(view)
+        view.control_panel = self.controls
+        view.overlays_changed()
+        self.controls.show()
         self.stack.setCurrentIndex(i)
         self.view_actions[key].setChecked(True)
         self.views[i].setFocus()
@@ -163,53 +192,19 @@ class MainWindow(QMainWindow):
             self.settings.view = key
             self.settings.save()
 
-    def _build_toolbar(self):
-        tb = QToolBar("Rotor")
-        tb.setMovable(False)
-        tb.setObjectName("rotor-toolbar")
-        self.addToolBar(Qt.ToolBarArea.TopToolBarArea, tb)
-        tb.addWidget(QLabel(" Bearing: "))
-        self.bearing_box = QDoubleSpinBox()
-        self.bearing_box.setRange(0, 359.9)
-        self.bearing_box.setDecimals(0)
-        self.bearing_box.setWrapping(True)
-        self.bearing_box.setSuffix("°")
-        self.bearing_box.setKeyboardTracking(False)
-        tb.addWidget(self.bearing_box)
-        go = QPushButton("Turn")
-        go.clicked.connect(lambda: self.turn_to(self.bearing_box.value()))
-        self.bearing_box.lineEdit().returnPressed.connect(lambda: self.turn_to(self.bearing_box.value()))
-        tb.addWidget(go)
-        tb.addSeparator()
-
-        tb.addWidget(QLabel(" Grid: "))
-        self.grid_box = QLineEdit()
-        self.grid_box.setPlaceholderText("e.g. JN18eu")
-        self.grid_box.setToolTip("Maidenhead grid square to point at (6 characters, e.g. JN18eu). "
-                                 "Press Enter to turn. Ctrl+G jumps here.")
-        self.grid_box.setMaxLength(8)
-        self.grid_box.setValidator(QRegularExpressionValidator(
-            QRegularExpression(r"^[A-Ra-r]{0,2}([0-9]{0,2}([A-Xa-x]{0,2}([0-9]{0,2})?)?)?$"), self))
-        self.grid_box.setFixedWidth(self.grid_box.fontMetrics().horizontalAdvance("MMMMMMMM") + 16)
-        self.grid_box.returnPressed.connect(self.turn_to_grid)
-        self.grid_box.textEdited.connect(lambda _t: self.grid_box.setStyleSheet(""))
-        tb.addWidget(self.grid_box)
-        grid_go = QPushButton("Turn")
-        grid_go.setToolTip("Turn the antenna toward the centre of this grid square")
-        grid_go.clicked.connect(self.turn_to_grid)
-        tb.addWidget(grid_go)
+    def _build_controls(self):
+        """Bearing / Grid / Stop, drawn on the map; show_view() moves it to the visible map."""
+        self.controls = ControlPanel()
+        if self.settings.controls_position not in dict(CONTROL_POSITIONS):
+            self.settings.controls_position = "top-left"
+        self.controls.corner = self.settings.controls_position
+        self.bearing_box = self.controls.bearing_box
+        self.grid_box = self.controls.grid_box
+        self.controls.turnBearing.connect(lambda: self.turn_to(self.bearing_box.value()))
+        self.controls.turnGrid.connect(self.turn_to_grid)
+        self.controls.stop.connect(self.rotor.stop_rotor)
         QShortcut(QKeySequence("Ctrl+G"), self, activated=lambda: (self.grid_box.setFocus(),
                                                                    self.grid_box.selectAll()))
-        tb.addSeparator()
-
-        stop = QPushButton("Stop")
-        stop.setToolTip("Stop the rotor (Esc)")
-        stop.clicked.connect(self.rotor.stop_rotor)
-        tb.addWidget(stop)
-        tb.addSeparator()
-        self.conn_label = QLabel()
-        tb.addWidget(self.conn_label)
-        self._on_connected_changed(False)
 
     def _build_statusbar(self):
         sb = QStatusBar()
@@ -218,6 +213,9 @@ class MainWindow(QMainWindow):
         sb.addPermanentWidget(self.hover_label)
         self.wsjtx_label = QLabel()
         sb.addPermanentWidget(self.wsjtx_label)
+        self.conn_label = QLabel()
+        sb.addPermanentWidget(self.conn_label)
+        self._on_connected_changed(False)
 
     # ---------------------------------------------------------- behaviour
     def _apply_station(self):
@@ -287,6 +285,7 @@ class MainWindow(QMainWindow):
         self._apply_wsjtx()
         for v in self.views:
             v.set_units(self.settings.units)
+        self._apply_beamwidth()
         new = (self.settings.connection, self.settings.rotor_model, self.settings.serial_device,
                self.settings.baud_rate, self.settings.net_host, self.settings.net_port)
         if new != old or not self.rotor.is_connected:
@@ -311,15 +310,47 @@ class MainWindow(QMainWindow):
 
     def turn_to(self, bearing: float, lat: float | None = None, lon: float | None = None,
                 what: str = ""):
+        """Turn toward a short-path bearing (and the place it leads to, if any); in long-path
+        mode the antenna goes to the reciprocal bearing instead."""
         bearing %= 360.0
+        self._request = (bearing, lat, lon, what)
+        short_path = None
+        if self.long_path:
+            short_path = (bearing, None if lat is None else (lat, lon))
+            bearing = (bearing + 180.0) % 360.0
+            if lat is not None and geo.is_valid_grid(self.settings.grid):
+                lat0, lon0 = geo.grid_to_latlon(self.settings.grid)
+                _, sp = geo.bearing_distance(lat0, lon0, lat, lon)
+                lp = 2 * math.pi * geo.EARTH_RADIUS_KM - sp
+                d = lp / geo.KM_PER_MILE if self.settings.units == "mi" else lp
+                what = f"{what}, long path {d:,.0f} {self.settings.units}"
+            else:
+                what = f"{what}, long path" if what else "long path"
+            lat = lon = None   # the line now heads away from the place: no cross-hair on it
         for v in self.views:
-            v.set_target(lat, lon, bearing)
+            v.set_target(lat, lon, bearing, short_path)
         desc = f"{what} — {bearing:.0f}°" if what else f"{bearing:.0f}°"
         if not self.rotor.is_connected:
             self.statusBar().showMessage(f"Not connected — would turn to {desc}", 8000)
             return
         self.rotor.set_azimuth(bearing)
         self.statusBar().showMessage(f"Turning to {desc}", 8000)
+
+    def _apply_beamwidth(self):
+        bw = min(180, max(5, int(self.settings.beamwidth_deg)))
+        for v in self.views:
+            v.set_beamwidth(bw)
+
+    def _apply_controls_position(self, corner: str):
+        self.controls.corner = corner
+        self.map.overlays_changed()
+        if self.settings.controls_position != corner:
+            self.settings.controls_position = corner
+            self.settings.save()
+
+    def _apply_greyline(self, on: bool):
+        for v in self.views:
+            v.set_show_greyline(on)
 
     def _apply_presets(self):
         presets = self.settings.presets
@@ -384,7 +415,7 @@ class MainWindow(QMainWindow):
     def turn_to_grid(self):
         text = self.grid_box.text().strip()
         if not geo.is_valid_grid(text):
-            self.grid_box.setStyleSheet("QLineEdit { border: 2px solid #d33; }")
+            self.controls.grid_field.set_error(True)
             self.statusBar().showMessage(
                 f"'{text}' is not a complete Maidenhead grid square — enter 6 characters, e.g. JN18eu", 8000)
             return
@@ -393,7 +424,7 @@ class MainWindow(QMainWindow):
             return
         grid = geo.normalize_grid(text)
         self.grid_box.setText(grid)
-        self.grid_box.setStyleSheet("")
+        self.controls.grid_field.set_error(False)
         lat, lon = geo.grid_to_latlon(grid)
         lat0, lon0 = geo.grid_to_latlon(self.settings.grid)
         bearing, dist = geo.bearing_distance(lat0, lon0, lat, lon)
@@ -405,13 +436,36 @@ class MainWindow(QMainWindow):
 
     def _on_map_clicked(self, lat, lon, bearing, dist):
         self.bearing_box.setValue(round(bearing) % 360)
-        if math.isnan(lat):
-            self.turn_to(bearing, what="long path")   # no specific point
+        grid = geo.latlon_to_grid(lat, lon, 6)
+        self.grid_box.setText(grid)
+        self.controls.grid_field.set_error(False)
+        self.turn_to(bearing, lat, lon, grid)
+
+    def _on_path_chosen(self, lat, lon, bearing, dist, long_path: bool):
+        """Right-click short/long path: an explicit choice, so it also sets the Long Path button."""
+        self._show_long_path(long_path)
+        self._on_map_clicked(lat, lon, bearing, dist)
+
+    def _show_long_path(self, on: bool):
+        self.long_path = on
+        for v in self.views:
+            v.set_long_path(on)
+
+    def set_long_path(self, on: bool):
+        """Long Path button / Ctrl+L: reverse the antenna, 180° from the heading the rotor is on now.
+        While it is on, later turns also go to the long path."""
+        self._show_long_path(on)
+        az = self.world.rotor_az
+        if self.rotor.is_connected and az is not None:
+            reverse = (az + 180.0) % 360.0
+            # turn_to() takes the short-path bearing and adds 180° itself in long-path mode
+            request = az if on else reverse
+            self.bearing_box.setValue(round(request) % 360)
+            self.turn_to(request, what=f"the reverse of {az:.0f}°")
+        elif self._request is not None:   # no live heading: fall back to the last target
+            self.turn_to(*self._request)
         else:
-            grid = geo.latlon_to_grid(lat, lon, 6)
-            self.grid_box.setText(grid)
-            self.grid_box.setStyleSheet("")
-            self.turn_to(bearing, lat, lon, grid)
+            self.turn_to(self.bearing_box.value())
 
     def _on_hover(self, lat, lon, bearing, dist):
         if math.isnan(lat):
