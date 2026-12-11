@@ -10,40 +10,28 @@ The application is built off of Python and QT6, so in theory is portable to MacO
 
 ## Screen Shots
 
-Great Circle Map mode:
-<img width="980" height="933" alt="Screenshot 2026-12-08 at 3 03 34 PM" src="https://github.com/user-attachments/assets/da513927-c21d-4316-a09d-5fed67cbd115" />
+Great Circle Map with Grayline enabled
+![Great Circle Map with Grayline enabled](images/1.great-circle-with-grayline.png)
 
-Maidenhead Grid Mode:
-<img width="979" height="931" alt="Screenshot 2026-12-08 at 3 04 23 PM" src="https://github.com/user-attachments/assets/8d6a6d22-b481-4542-814d-41236bb9507a" />
+Regional Map
+![Regional Map with no grids](images/2.regional-view-no-grids.png)
+
+Regional Map with gridsquares
+![Regional Map with gridsquares](images/3.regional-with-grids.png)
 
 It supports zoom mode, so you can get in close:
 
-<img width="977" height="929" alt="Screenshot 2026-12-08 at 3 22 18 PM" src="https://github.com/user-attachments/assets/17c5e904-804b-442b-83ca-e6303f3148b6" />
+![Zoom mode](images/4.zoom-mopde.png)
 
-It also has preset buttons:
+It also has user configurable preset buttons:
 
-<img width="124" height="90" alt="Screenshot 2026-12-08 at 3 22 54 PM" src="https://github.com/user-attachments/assets/68c2b966-b3cb-47e9-9f40-286188752c73" />
+![Presets](images/5.Presets.png)
+![Preset setup](images/6.Preset-seteup.png)
 
 It can also highlight the map based on WSJT/JTDX UDP broadcast packets:
 
-<img width="1192" height="1012" alt="Screenshot from 2026-12-08 19-33-21" src="https://github.com/user-attachments/assets/5d9aafac-98ac-495e-ab2f-f605126c1a7c" />
+![WSJT-X/JTDX activity highlighting](images/7.wsjt-highlights.png)
 
-## Overview
-
-A Linux desktop program for antenna rotors. It shows a great-circle (azimuthal-equidistant)
-world map centred on your Maidenhead grid square, plus regional North America, Western
-Europe, Asia / Pacific and Australia / New Zealand maps with a Maidenhead grid overlay,
-and draws the rotor's current heading on them. Click anywhere on a map to turn the
-antenna there, and press **Long Path** to reverse the antenna 180° onto the long path.
-Controllers are driven through [Hamlib](https://hamlib.github.io/), so every rotor
-Hamlib supports works.
-It can shade the night side of the Earth to show the grey line, show the moon's azimuth
-and keep the antenna tracking the moon for EME, and
-it can also listen to WSJT-X, JTDX or MSHV and highlight the grid squares of the
-stations you're hearing, with CQ callers shown brightest.
-
-Built with Python 3 + Qt 6 (PyQt6), using only distro packages (no virtualenv). It runs on
-GNOME, KDE, Cinnamon, XFCE, MATE and others, under both X11 and Wayland.
 
 ## Features
 
