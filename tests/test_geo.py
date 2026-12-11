@@ -133,3 +133,61 @@ class DestinationGridTests(unittest.TestCase):
                 elat, elon = geo.destination(lat0, lon0, b, d)
                 self.assertAlmostEqual(float(lat[i, j]), elat, places=9)
                 self.assertAlmostEqual((float(lon[i, j]) - elon + 180.0) % 360.0 - 180.0, 0.0, places=9)
+
+
+class MoonTests(unittest.TestCase):
+    @staticmethod
+    def _utc(*ymdhm):
+        import calendar
+        return float(calendar.timegm((*ymdhm, 0)))
+
+    def test_matches_meeus_example(self):
+        # Meeus, Astronomical Algorithms, example 47.a: 1992 April 12, 0h TD (UT is 59 s earlier)
+        lon, lat, dist = geo.moon_ecliptic(self._utc(1992, 4, 12, 0, 0) - 59)
+        self.assertAlmostEqual(lon, 133.162655, delta=0.3)
+        self.assertAlmostEqual(lat, -3.229126, delta=0.2)
+        self.assertAlmostEqual(dist, 368409.7, delta=2000)
+
+    def test_phases(self):
+        full, _ = geo.moon_phase(self._utc(2024, 1, 25, 17, 54))     # full moon
+        new, _ = geo.moon_phase(self._utc(2024, 1, 11, 11, 57))      # new moon
+        self.assertGreater(full, 0.99)
+        self.assertLess(new, 0.01)
+        self.assertTrue(geo.moon_phase(self._utc(2024, 1, 18, 3, 52))[1])    # first quarter: waxing
+        self.assertFalse(geo.moon_phase(self._utc(2024, 2, 2, 23, 18))[1])   # last quarter: waning
+        self.assertAlmostEqual(geo.moon_phase(self._utc(2024, 1, 18, 3, 52))[0], 0.5, delta=0.03)
+
+    def test_overhead_at_the_sublunar_point(self):
+        t = self._utc(2026, 12, 11, 18, 0)
+        lat, lon = geo.sublunar_point(t)
+        self.assertGreater(geo.moon_az_el(lat, lon, t)[1], 89.9)
+
+    def test_parallax_lowers_the_moon_near_the_horizon(self):
+        # seen from the surface the moon sits up to about a degree lower than from the centre
+        t = self._utc(2026, 12, 11, 18, 0)
+        slat, slon = geo.sublunar_point(t)
+        lat, lon = geo.destination(slat, slon, 0.0, math.radians(85.0))   # geocentric elevation 5°
+        _, el = geo.moon_az_el(lat, lon, t)
+        self.assertGreater(5.0 - el, 0.7)
+        self.assertLess(5.0 - el, 1.1)
+
+    def test_rise_and_set(self):
+        lat, lon = geo.grid_to_latlon("FN42la")
+        t = self._utc(2026, 12, 11, 19, 0)
+        rise = geo.moon_next_crossing(lat, lon, t, rising=True)
+        sett = geo.moon_next_crossing(lat, lon, t, rising=False)
+        self.assertIsNotNone(rise)
+        self.assertIsNotNone(sett)
+        for when, _az in (rise, sett):
+            self.assertGreater(when, t)
+            self.assertAlmostEqual(geo.moon_az_el(lat, lon, when)[1], 0.0, delta=0.01)
+        self.assertLess(geo.moon_az_el(lat, lon, rise[0] - 600)[1], 0.0)
+        self.assertGreater(geo.moon_az_el(lat, lon, rise[0] + 600)[1], 0.0)
+        self.assertLess(rise[1], 180.0)        # rises in the east
+        self.assertGreater(sett[1], 180.0)     # sets in the west
+
+    def test_info_gives_rise_only_while_down(self):
+        lat, lon = geo.grid_to_latlon("FN42la")
+        for h in range(0, 24, 3):
+            info = geo.moon_info(lat, lon, self._utc(2026, 12, 11, h, 0))
+            self.assertEqual(info.rise is None, info.el >= 0.0)

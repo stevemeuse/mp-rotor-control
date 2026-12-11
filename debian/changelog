@@ -1,3 +1,22 @@
+mp-rotor-control (1.7.1) unstable; urgency=medium
+
+  * Moon: View > Moon shows where the moon is overhead (with its phase), a
+    line along its azimuth from your station (solid while it's up, dashed
+    while it's below the horizon) and its azimuth and elevation, or the time
+    and bearing of the next moonrise.
+  * New Point at Moon (Ctrl+M) and Track Moon (Ctrl+Shift+M) buttons above
+    the presets. Track Moon keeps the antenna on the moon, turning again
+    each time it drifts a step away (Setup > Moon tracking step; automatic
+    is a quarter of the beamwidth), and stops when the moon sets or you turn
+    the antenna yourself.
+  * New View > Sun option shows or hides the sun marker on its own,
+    separately from the grey line.
+  * Fixed: on the regional maps the shaded beam could vanish or only partly
+    fill for some headings, especially when zoomed in, and beams pointing
+    over the North Pole were drawn wrongly.
+
+ -- Steve Meuse (N1JFU) <stevemeuse@users.noreply.github.com>  Fri, 11 Dec 2026 13:54:42 -0500
+
 mp-rotor-control (1.7.0) unstable; urgency=medium
 
   * New Long Path button above the preset buttons: reverses the antenna 180°

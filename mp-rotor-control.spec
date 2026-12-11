@@ -1,5 +1,5 @@
 Name:           mp-rotor-control
-Version:        1.7.0
+Version:        1.7.1
 Release:        1%{?dist}
 Summary:        Antenna rotor control on a great-circle world map
 License:        GPL-3.0-or-later AND LicenseRef-Public-Domain
@@ -52,6 +52,12 @@ make install DESTDIR=%{buildroot} PREFIX=%{_prefix} PYTHON=%{__python3}
 %{_mandir}/man1/%{name}.1*
 
 %changelog
+* Fri Dec 11 2026 Steve Meuse (N1JFU) <stevemeuse@users.noreply.github.com> - 1.7.1-1
+- Moon: View > Moon shows where the moon is overhead (with its phase), a line along its azimuth from your station (solid while it's up, dashed while it's below the horizon) and its azimuth and elevation, or the time and bearing of the next moonrise.
+- New Point at Moon (Ctrl+M) and Track Moon (Ctrl+Shift+M) buttons above the presets. Track Moon keeps the antenna on the moon, turning again each time it drifts a step away (Setup > Moon tracking step; automatic is a quarter of the beamwidth), and stops when the moon sets or you turn the antenna yourself.
+- New View > Sun option shows or hides the sun marker on its own, separately from the grey line.
+- Fixed: on the regional maps the shaded beam could vanish or only partly fill for some headings, especially when zoomed in, and beams pointing over the North Pole were drawn wrongly.
+
 * Thu Dec 10 2026 Steve Meuse (N1JFU) <stevemeuse@users.noreply.github.com> - 1.7.0-1
 - New Long Path button above the preset buttons: reverses the antenna 180° from its current heading, and keeps later turns on the long path until pressed again. It turns yellow while on. Shortcut Ctrl+L.
 - Grey line: the night side of the Earth is shaded on every map, fading through twilight, with the sunrise/sunset line drawn and a marker where the sun is overhead. Turn it on or off with View > Grey line.

@@ -39,6 +39,8 @@ map" used by amateur radio operators. In this projection:
 | Turn to a place | **Left-click** it on the map |
 | Short path / long path | **Right-click** a place and choose |
 | Reverse the antenna (long path) | **Long Path** button above the presets, or **Ctrl+L** (yellow while on) |
+| Point at the moon | **Point at Moon** button, or **Ctrl+M** (with **View ▸ Moon** on) |
+| Track the moon | **Track Moon** button, or **Ctrl+Shift+M** (silver while on) |
 | Turn to a typed bearing | Type it in the **Bearing** box and press Enter or **Turn**. Up/Down or the mouse wheel step it, Shift for 10° |
 | Turn to a grid square | Type it in the **Grid** box (e.g. `JN18eu`) and press Enter or **Turn**. `Ctrl+G` jumps to the box |
 | Turn to a preset | Click a preset button (lower-right of the map) or press **Alt+1** … **Alt+8** |
@@ -180,9 +182,40 @@ shading fades in through twilight, from sunset until the sun is 12° below the h
 so the soft edge between day and night is the **grey line**. A thin solid light-grey
 line marks its day-side edge: the sunrise/sunset line, where the sun is on the horizon.
 Long-distance openings often run along it, especially on the low bands. A small sun
-marks the point where the sun is directly overhead. The shading follows the clock and moves about a quarter of a
+marks the point where the sun is directly overhead (**View ▸ Sun** shows or hides it on
+its own, with or without the grey line). The shading follows the clock and moves about a quarter of a
 degree west every minute. It's worked out from your computer's clock, so keep the clock
 right (most Linux systems sync it automatically). Turn it off from the same menu item.
+
+### Moon (EME)
+
+**View ▸ Moon** adds the moon to every map:
+
+* A small **moon**, drawn with its current phase, marks the point where the moon is
+  directly overhead.
+* A **silver line** runs from your station along the moon's azimuth. It's solid while
+  the moon is above your horizon, and faint and dashed while it's below.
+* The readout at top left gains a **MOON** row: the azimuth, and the elevation while
+  the moon is up. While it's down, it shows when it next rises (local time and UTC)
+  and on what bearing.
+* Two buttons appear above the presets, under **Long Path**:
+  * **Point at Moon** (**Ctrl+M**) turns the antenna to the moon's azimuth once.
+  * **Track Moon** (**Ctrl+Shift+M**) keeps it there. The button turns silver, the
+    readout says TRACKING, and the antenna turns again each time the moon has drifted
+    one **step** from where it last pointed. Set the step in **Main ▸ Setup… ▸ Moon
+    tracking step**; **Auto** uses a quarter of your antenna beamwidth (at least 2°), so
+    the moon stays well inside the beam without the rotor being nudged constantly.
+    Tracking stops by itself when the moon sets. Any turn you make yourself (map click,
+    Bearing or Grid box, preset, Long Path) or **Stop** also ends it. Track Moon
+    won't start while the moon is below the horizon; the status bar says when it rises.
+
+Both buttons switch Long Path off: the moon is always on the short path.
+
+The moon's position is worked out from your computer's clock and grid square, to about
+0.3°, allowing for your being on the Earth's surface rather than at its centre (that
+moves the moon by up to a degree). Elevation is shown for information only: an
+azimuth-only rotor can't tilt the antenna, so with a fixed antenna, the moon is best
+worked while it is low on the horizon.
 
 ## Base maps
 

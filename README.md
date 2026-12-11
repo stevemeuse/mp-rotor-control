@@ -1,10 +1,12 @@
-# Meat Proxy Rotor Control
+# MP Rotor Control
 
 [![Build packages](https://github.com/stevemeuse/mp-rotor-control/actions/workflows/build.yml/badge.svg)](https://github.com/stevemeuse/mp-rotor-control/actions/workflows/build.yml)
 
-WARNING: AI Slop written code
+Introducing MP Rotor Control, a rotor control program intended to run on Linux (but is portable to other systems).
 
-I wasn't impressed with anything I found available for Linux so I had claude build something over the course of a few hours. It's super basic, but supports hamlib. I've only tested local serial control for my Green Heron RT-21, but that seems to work. In theory the rotctl network stuff could work. (if you test it, let me know)
+I wasn't impressed with anything I found available for Linux so started down the path of building my own. All of the development work was through Claude code, so buyer beware. 
+
+The application is built off of Python and QT6, so in theory is portable to MacOS and Windows, buut that has not been tested yet. 
 
 ## Screen Shots
 
@@ -35,12 +37,40 @@ and draws the rotor's current heading on them. Click anywhere on a map to turn t
 antenna there, and press **Long Path** to reverse the antenna 180° onto the long path.
 Controllers are driven through [Hamlib](https://hamlib.github.io/), so every rotor
 Hamlib supports works.
-It can shade the night side of the Earth to show the grey line, and
+It can shade the night side of the Earth to show the grey line, show the moon's azimuth
+and keep the antenna tracking the moon for EME, and
 it can also listen to WSJT-X, JTDX or MSHV and highlight the grid squares of the
 stations you're hearing, with CQ callers shown brightest.
 
 Built with Python 3 + Qt 6 (PyQt6), using only distro packages (no virtualenv). It runs on
 GNOME, KDE, Cinnamon, XFCE, MATE and others, under both X11 and Wayland.
+
+## Features
+
+- **Great-circle world map** centred on your grid square: every straight line from the
+  centre is a true bearing, with distance rings in km or miles
+- **Regional maps** (North America, Western Europe, Asia / Pacific, Australia / New
+  Zealand) with a Maidenhead grid and state/province borders. They scroll east–west
+  without end.
+- **Click to turn:** left-click a place to point at it, or right-click for short or long path
+- **Long Path** button: reverses the antenna 180°, with the original short path still shown
+- **Bearing and grid-square entry**, plus up to 8 **preset headings** (Alt+1 … Alt+8)
+- **Live rotor heading** with the antenna's beamwidth drawn around it
+- **Grey line:** day/night shading with the sunrise/sunset line and the sun's position
+- **Moon (EME):** azimuth, elevation and moonrise time; **Point at Moon** and
+  **Track Moon**, which follows the moon until it sets
+- **WSJT-X / JTDX / MSHV integration:** highlights the grid squares you're hearing, with
+  CQ callers brightest
+- **Any Hamlib rotor:** over a local serial port (the program runs rotctld for you) or
+  over the network to a running rotctld
+- **Hover info:** country, grid square, bearing and distance under the cursor
+- **Swappable base maps:** vector country maps or satellite imagery, or add your own
+- On-map controls you can place in any corner, zoom and pan, and keyboard shortcuts
+  throughout
+- Native **.deb** and **.rpm** packages, Qt 6 on X11 and Wayland
+
+## Todo
+
 
 ## Dependencies
 

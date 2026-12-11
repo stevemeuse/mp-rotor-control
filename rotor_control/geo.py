@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import math
 import re
+from typing import NamedTuple
 
 EARTH_RADIUS_KM = 6371.0088
 KM_PER_MILE = 1.609344
@@ -131,6 +132,18 @@ def destination_grid(lat: float, lon: float, bearings, dists_rad):
     return np.degrees(p2), (np.degrees(l2) + 540.0) % 360.0 - 180.0
 
 
+def bearing_grid(lat0: float, lon0: float, lat, lon):
+    """Vectorised initial great-circle bearing (0-360) from one point to arrays of points."""
+    import numpy as np
+
+    p1 = math.radians(lat0)
+    p2 = np.radians(lat)
+    dl = np.radians(np.asarray(lon) - lon0)
+    y = np.sin(dl) * np.cos(p2)
+    x = math.cos(p1) * np.sin(p2) - math.sin(p1) * np.cos(p2) * np.cos(dl)
+    return (np.degrees(np.arctan2(y, x)) + 360.0) % 360.0
+
+
 def great_circle_points(lat: float, lon: float, bearing: float, max_km: float,
                         step_km: float = 40.0) -> list[tuple[float, float]]:
     """Points (lat, lon) along a great circle starting at a point on a bearing."""
@@ -194,3 +207,135 @@ def night_fraction(elevation):
 
     t = np.clip(-np.asarray(elevation) / TWILIGHT_DEG, 0.0, 1.0)
     return 1.0 - (1.0 - t) ** 3                             # cubic ease-out
+
+
+# ----------------------------------------------------------------- the moon
+#: how often the moon is sampled when searching for moonrise (seconds)
+_MOONRISE_STEP_S = 600.0
+
+
+def _days_since_j2000(unix_time: float) -> float:
+    return unix_time / 86400.0 + 2440587.5 - 2451545.0
+
+
+def _gmst_deg(d: float) -> float:
+    """Greenwich mean sidereal time in degrees, d days after J2000.0."""
+    return (280.46061837 + 360.98564736629 * d) % 360.0
+
+
+def _sun_ecliptic_lon(d: float) -> float:
+    g = math.radians((357.529 + 0.98560028 * d) % 360.0)
+    q = (280.459 + 0.98564736 * d) % 360.0
+    return (q + 1.915 * math.sin(g) + 0.020 * math.sin(2 * g)) % 360.0
+
+
+def moon_ecliptic(unix_time: float) -> tuple[float, float, float]:
+    """Geocentric ecliptic longitude, latitude (degrees) and distance (km) of the moon.
+
+    The Astronomical Almanac's low-precision formulae: good to about 0.3° in longitude
+    and 0.2° in latitude, far finer than any amateur antenna's beam.
+    """
+    t = _days_since_j2000(unix_time) / 36525.0           # Julian centuries
+
+    def s(a, b):
+        return math.sin(math.radians((a + b * t) % 360.0))
+
+    def c(a, b):
+        return math.cos(math.radians((a + b * t) % 360.0))
+
+    lon = (218.32 + 481267.881 * t
+           + 6.29 * s(135.0, 477198.87) - 1.27 * s(259.3, -413335.36)
+           + 0.66 * s(235.7, 890534.22) + 0.21 * s(269.9, 954397.74)
+           - 0.19 * s(357.5, 35999.05) - 0.11 * s(186.5, 966404.03)) % 360.0
+    lat = (5.13 * s(93.3, 483202.02) + 0.28 * s(228.2, 960400.89)
+           - 0.28 * s(318.3, 6003.15) - 0.17 * s(217.6, -407332.21))
+    parallax = (0.9508 + 0.0518 * c(135.0, 477198.87) + 0.0095 * c(259.3, -413335.36)
+                + 0.0078 * c(235.7, 890534.22) + 0.0028 * c(269.9, 954397.74))
+    return lon, lat, EARTH_RADIUS_KM / math.sin(math.radians(parallax))
+
+
+def _moon_vector(unix_time: float) -> tuple[float, float, float]:
+    """The moon's geocentric position in Earth radii, equatorial frame fixed to the Earth
+    (x towards lon 0 on the equator, z towards the north pole)."""
+    d = _days_since_j2000(unix_time)
+    lon, lat, dist = moon_ecliptic(unix_time)
+    lam, beta = math.radians(lon), math.radians(lat)
+    eps = math.radians(23.439 - 0.00000036 * d)
+    xe = math.cos(beta) * math.cos(lam)
+    ye = math.cos(beta) * math.sin(lam)
+    ze = math.sin(beta)
+    # ecliptic -> equatorial (celestial), then turn by sidereal time to Earth-fixed
+    x, y, z = xe, ye * math.cos(eps) - ze * math.sin(eps), ye * math.sin(eps) + ze * math.cos(eps)
+    g = math.radians(_gmst_deg(d))
+    x, y = x * math.cos(g) + y * math.sin(g), -x * math.sin(g) + y * math.cos(g)
+    r = dist / EARTH_RADIUS_KM
+    return x * r, y * r, z * r
+
+
+def sublunar_point(unix_time: float) -> tuple[float, float]:
+    """(lat, lon) where the moon is directly overhead."""
+    x, y, z = _moon_vector(unix_time)
+    return math.degrees(math.atan2(z, math.hypot(x, y))), math.degrees(math.atan2(y, x))
+
+
+def moon_az_el(lat: float, lon: float, unix_time: float) -> tuple[float, float]:
+    """The moon's azimuth (0-360, true north) and elevation (degrees) seen from a place
+    on the Earth's surface. Topocentric: it allows for the observer being one Earth
+    radius off the centre, which moves the moon by up to a degree. No refraction."""
+    mx, my, mz = _moon_vector(unix_time)
+    p, l = math.radians(lat), math.radians(lon)
+    ox, oy, oz = math.cos(p) * math.cos(l), math.cos(p) * math.sin(l), math.sin(p)
+    x, y, z = mx - ox, my - oy, mz - oz
+    east = -math.sin(l) * x + math.cos(l) * y
+    north = -math.sin(p) * math.cos(l) * x - math.sin(p) * math.sin(l) * y + math.cos(p) * z
+    up = ox * x + oy * y + oz * z
+    az = (math.degrees(math.atan2(east, north)) + 360.0) % 360.0
+    return az, math.degrees(math.atan2(up, math.hypot(east, north)))
+
+
+def moon_phase(unix_time: float) -> tuple[float, bool]:
+    """(illuminated fraction 0-1, waxing?) of the moon."""
+    elong = (moon_ecliptic(unix_time)[0] - _sun_ecliptic_lon(_days_since_j2000(unix_time))) % 360.0
+    return (1.0 - math.cos(math.radians(elong))) / 2.0, elong < 180.0
+
+
+def moon_next_crossing(lat: float, lon: float, unix_time: float, rising: bool,
+                       within_h: float = 36.0) -> tuple[float, float] | None:
+    """The next moonrise (rising=True) or moonset after a time: (unix time, azimuth), or
+    None if there isn't one within the window (possible near the poles)."""
+    def el(t):
+        return moon_az_el(lat, lon, t)[1]
+
+    t0, e0 = unix_time, el(unix_time)
+    end = unix_time + within_h * 3600.0
+    while t0 < end:
+        t1 = t0 + _MOONRISE_STEP_S
+        e1 = el(t1)
+        if (e0 < 0.0 <= e1) if rising else (e0 >= 0.0 > e1):
+            a, b = t0, t1
+            for _ in range(20):                          # bisect to well under a second
+                m = (a + b) / 2.0
+                if (el(m) < 0.0) == rising:
+                    a = m
+                else:
+                    b = m
+            return b, moon_az_el(lat, lon, b)[0]
+        t0, e0 = t1, e1
+    return None
+
+
+class MoonInfo(NamedTuple):
+    """Where the moon is, seen from the station."""
+    az: float                                # degrees true
+    el: float                                # degrees above the horizon (negative: below)
+    sublunar: tuple[float, float]            # (lat, lon) where it is overhead
+    illuminated: float                       # fraction of the disc lit, 0-1
+    waxing: bool
+    rise: tuple[float, float] | None         # next moonrise (unix time, azimuth) while it's down
+
+
+def moon_info(lat: float, lon: float, unix_time: float) -> MoonInfo:
+    az, el = moon_az_el(lat, lon, unix_time)
+    frac, waxing = moon_phase(unix_time)
+    rise = moon_next_crossing(lat, lon, unix_time, rising=True) if el < 0.0 else None
+    return MoonInfo(az, el, sublunar_point(unix_time), frac, waxing, rise)

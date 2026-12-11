@@ -29,6 +29,9 @@ class Settings:
     show_grid: bool = True
     show_states: bool = True
     show_greyline: bool = True        # day/night shading and grey line on every map
+    show_sun: bool = True             # sun marker where it is overhead
+    show_moon: bool = False           # moon marker, azimuth line, read-out and moon buttons
+    moon_track_step_deg: int = 0      # Track Moon re-aims after this much drift; 0 = beamwidth / 4
     beamwidth_deg: int = 30           # antenna beamwidth (total, degrees) drawn around the heading
     controls_position: str = "top-left"   # Bearing/Grid/Stop row: top-left|top-right|bottom-left|bottom-right
     auto_connect: bool = True

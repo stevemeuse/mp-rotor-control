@@ -14,7 +14,8 @@ import math
 import numpy as np
 
 from PyQt6.QtCore import QPointF, QRectF, Qt, QTimer
-from PyQt6.QtGui import QColor, QFont, QFontMetrics, QPainter, QPainterPath, QPen, QPixmap, QPolygonF, QTransform
+from PyQt6.QtGui import (QColor, QFont, QFontMetrics, QImage, QPainter, QPen, QPixmap, QPolygonF,
+                         QTransform)
 
 from . import geo
 from .basemap import BG_COLOR, SHORT_PATH_COLOR, STATION_COLOR, TARGET_COLOR, BaseMapView
@@ -28,6 +29,7 @@ LABEL = QColor(255, 255, 255, 215)
 WATERMARK = QColor(255, 214, 102, 75)
 OWN_SQUARE = QColor(230, 57, 70, 55)
 
+BEAM_STEP = 2                     # the beam's shading is worked out every this many pixels
 MAX_PX_PER_DEG = 2400.0          # about 45 m per pixel at most
 FIELD_W, FIELD_H = 20.0, 10.0
 SQ_W, SQ_H = 2.0, 1.0
@@ -50,9 +52,9 @@ class RegionView(BaseMapView):
         self._base_key = None
         self._base_transform: QTransform | None = None
         self._rerender = QTimer(self, singleShot=True, interval=60, timeout=self._render_base)
-        self._beam_key = None                   # cached great-circle points of the beam
+        self._beam_key = None                   # what the cached beam image was drawn for
+        self._beam_img: QImage | None = None
         self._shift = 0.0                       # longitude offset of the copy being painted
-        self._beam_ll = None
 
     # ------------------------------------------------------------ options
     def set_show_grid(self, on: bool):
@@ -243,19 +245,29 @@ class RegionView(BaseMapView):
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         self.paint_night(p)                  # per pixel, so it wraps by itself: once
         for self._shift in self._copies():  # everything else once per copy of the world
-            self.paint_sun_and_terminator(p)
+            self.paint_sky(p)
             if self.has_location:
                 self._paint_own_square(p)
             self._paint_heard(p)
             if self.show_grid:
                 self._paint_grid(p)
             if self.has_location:
+                pen = self.moon_pen()
+                if pen is not None:         # the moon's azimuth, as a great circle
+                    p.setPen(pen)
+                    p.setBrush(Qt.BrushStyle.NoBrush)
+                    for poly in self._gc_polylines(self.moon.az, geo.HALF_CIRCUMFERENCE_KM):
+                        p.drawPolyline(poly)
                 self._paint_target(p)
+        self._shift = 0.0
+        if self.has_location:
+            self._paint_beam(p)              # per pixel, so it wraps by itself: once
+            for self._shift in self._copies():
                 self._paint_rotor(p)
                 st = self.to_screen(self.lat0, self.lon0)
                 if self.rect().contains(st.toPoint()):
                     self.paint_station(p, st)
-        self._shift = 0.0
+            self._shift = 0.0
         if not self.has_location:
             self.paint_no_location(p)
             p.end()
@@ -385,56 +397,52 @@ class RegionView(BaseMapView):
             out.append(cur)
         return out
 
-    def _beam_shape(self) -> tuple[QPainterPath, list[QPolygonF]]:
-        """The beam (beamwidth wide around the rotor heading) as a fill path plus its two
-        edge lines, all following great circles. Longitudes are unwrapped so the shape is
-        continuous across ±180°; the painter draws it again one world-width to each side."""
-        bw = self.beamwidth
-        key = (self.rotor_az, bw, self.lat0, self.lon0)
+    def _paint_beam(self, p: QPainter):
+        """The beam: every pixel whose bearing from the station is within half the beamwidth
+        of the rotor heading, shaded. Worked out per pixel (like the night shading), so it
+        is exact at any zoom, over the poles and across the 180° meridian."""
+        if self.rotor_az is None:
+            return
+        color = self.rotor_color()
+        key = (self.rotor_az, self.beamwidth, self.lat0, self.lon0, self.width(), self.height(),
+               self.projection_key(), color.rgba())
         if key != self._beam_key:
-            n = max(2, math.ceil(bw / 3.0))
-            bearings = self.rotor_az - bw / 2.0 + np.arange(n + 1) * (bw / n)
-            dists = np.linspace(0.0, math.pi, 81)
-            lat, lon = geo.destination_grid(self.lat0, self.lon0, bearings, dists)
-            # every ray starts at the station, so unwrapping each one keeps them all aligned
-            lon = np.degrees(np.unwrap(np.radians(lon), axis=1))
-            self._beam_ll = (lat, lon)
+            self._beam_img = self._render_beam(color)
             self._beam_key = key
-        lat, lon = self._beam_ll
-        sx = self.ppd * self.kx
-        xs = self.width() / 2.0 + (lon + self._shift - self.clon) * sx     # in the copy being painted
-        ys = self.height() / 2.0 - (lat - self.clat) * self.ppd
-        rays = [[QPointF(x, y) for x, y in zip(xs[i], ys[i])] for i in range(lat.shape[0])]
-        path = QPainterPath()
-        path.setFillRule(Qt.FillRule.WindingFill)
-        for i in range(len(rays) - 1):
-            path.addPolygon(QPolygonF(rays[i] + rays[i + 1][::-1]))
-        return path, [QPolygonF(rays[0]), QPolygonF(rays[-1])]
+        if self._beam_img is not None:
+            st = BEAM_STEP
+            p.save()
+            p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+            p.drawImage(QRectF(-st / 2, -st / 2, self._beam_img.width() * st, self._beam_img.height() * st),
+                        self._beam_img)
+            p.restore()
+
+    def _render_beam(self, color: QColor) -> QImage | None:
+        st = BEAM_STEP
+        nx, ny = self.width() // st + 2, self.height() // st + 2
+        if nx < 2 or ny < 2:
+            return None
+        px, py = np.meshgrid(np.arange(nx, dtype=np.float32) * st, np.arange(ny, dtype=np.float32) * st)
+        lat, lon, valid = self.screen_grid_latlon(px, py)
+        brg = geo.bearing_grid(self.lat0, self.lon0, lat, lon)
+        inside = valid & (np.abs((brg - self.rotor_az + 180.0) % 360.0 - 180.0) <= self.beamwidth / 2.0)
+        a = np.where(inside, np.uint32(40), np.uint32(0))
+        r, g, b = (np.uint32(c) * a // 255 for c in (color.red(), color.green(), color.blue()))  # premultiplied
+        argb = np.ascontiguousarray((a << 24) | (r << 16) | (g << 8) | b)
+        return QImage(argb.tobytes(), nx, ny, nx * 4, QImage.Format.Format_ARGB32_Premultiplied).copy()
 
     def _paint_rotor(self, p: QPainter):
         if self.rotor_az is None:
             return
         color = self.rotor_color()
-        # the beam: soft fill between faint great-circle edges, drawn once per world-width
-        # so it carries on across ±180°, and clipped to the map
-        path, edges = self._beam_shape()
-        path = path.simplified()
-        beam = QColor(color)
-        beam.setAlpha(40)
+        # the beam's edges: faint great circles either side (the fill is _paint_beam's)
         edge = QColor(color)
         edge.setAlpha(110)
-        world = 360.0 * self.ppd * self.kx
-        p.save()
-        p.setClipRect(self.transform().mapRect(QRectF(-180.0, -90.0, 360.0, 180.0)))
-        for shift in (-world, 0.0, world):
-            p.translate(shift, 0)
-            p.fillPath(path, beam)
-            p.setPen(QPen(edge, 1))
-            p.setBrush(Qt.BrushStyle.NoBrush)
-            for poly in edges:
+        p.setPen(QPen(edge, 1))
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        for side in (-0.5, 0.5):
+            for poly in self._gc_polylines(self.rotor_az + side * self.beamwidth, geo.HALF_CIRCUMFERENCE_KM):
                 p.drawPolyline(poly)
-            p.translate(-shift, 0)
-        p.restore()
         halo = QColor(0, 0, 0, 110)
         lines = self._gc_polylines(self.rotor_az, geo.HALF_CIRCUMFERENCE_KM)
         for pen in (QPen(halo, 6, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap),

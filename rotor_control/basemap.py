@@ -27,6 +27,9 @@ STATION_COLOR = QColor("#e63946")
 NIGHT_RGB = (0, 6, 24)
 NIGHT_ALPHA = 205
 SUN_COLOR = QColor("#ffd23f")
+#: the moon: its marker, the line along its azimuth and the Track Moon button
+MOON_COLOR = QColor("#c8d3e6")
+MOON_DARK = QColor(70, 78, 92)             # the unlit part of the moon marker
 #: the terminator (sunrise/sunset line) at the day-side edge of the grey line
 TERMINATOR_COLOR = QColor(226, 232, 240, 150)
 GREYLINE_STEP = 4                         # shade computed every this many pixels, then smoothed
@@ -236,6 +239,23 @@ class LongPathButton(PanelButton):
         return bg, QPen(LONG_PATH_COLOR.darker(130), 2), dark, dark
 
 
+class MoonTrackButton(PanelButton):
+    """The Track Moon toggle: solid moon-silver while tracking."""
+
+    def __init__(self, parent=None):
+        super().__init__("Track Moon", "Keep the antenna on the moon: it turns again each time the "
+                         "moon drifts a step (Main ▸ Setup…) away, and stops when the moon sets "
+                         "(Ctrl+Shift+M)", parent)
+        self.setCheckable(True)
+
+    def colors(self):
+        if not self.isChecked():
+            return super().colors()
+        bg = MOON_COLOR.lighter(110) if self.underMouse() and not self.isDown() else MOON_COLOR
+        dark = QColor(20, 20, 20)
+        return bg, QPen(MOON_COLOR.darker(140), 2), dark, dark
+
+
 class PresetPanel(QWidget):
     """The Long Path toggle above a vertical stack of preset buttons, lower-right corner of a map."""
 
@@ -250,6 +270,13 @@ class PresetPanel(QWidget):
         self.long_path = LongPathButton(self)
         self.long_path.clicked.connect(view.longPathToggled.emit)
         self._lay.addWidget(self.long_path)
+        self.moon_point = PanelButton("Point at Moon", "Turn the antenna to the moon's azimuth now (Ctrl+M)", self)
+        self.moon_point.clicked.connect(view.moonPointRequested.emit)
+        self._lay.addWidget(self.moon_point)
+        self.moon_track = MoonTrackButton(self)
+        self.moon_track.clicked.connect(view.moonTrackToggled.emit)
+        self._lay.addWidget(self.moon_track)
+        self.set_show_moon(False)
         self._lay.addSpacing(4)
         self.buttons: list[PresetButton] = []
         self.set_presets([])
@@ -268,7 +295,19 @@ class PresetPanel(QWidget):
             b.clicked.connect(lambda _=False, lb=label, h=heading: self._view.presetChosen.emit(lb, h))
             self._lay.addWidget(b)
             self.buttons.append(b)
+        self._fit_widths()
+
+    def set_show_moon(self, on: bool):
+        """The moon buttons are there only while View ▸ Moon is on."""
+        self.moon_point.setVisible(on)
+        self.moon_track.setVisible(on)
+        if hasattr(self, "buttons"):
+            self._fit_widths()
+
+    def _fit_widths(self):
         every = [self.long_path, *self.buttons]
+        if not self.moon_point.isHidden():
+            every += [self.moon_point, self.moon_track]
         w = max(b.content_width() for b in every)
         for b in every:
             b.setFixedSize(w, b.sizeHint().height())
@@ -291,6 +330,10 @@ class BaseMapView(QWidget):
     presetChosen = pyqtSignal(str, float)
     #: the Long Path button was pressed: long path on?
     longPathToggled = pyqtSignal(bool)
+    #: Point at Moon was pressed
+    moonPointRequested = pyqtSignal()
+    #: Track Moon was pressed: tracking on?
+    moonTrackToggled = pyqtSignal(bool)
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -318,6 +361,10 @@ class BaseMapView(QWidget):
         self.heard = None                       # wsjtx.HeardStations, when listening
 
         self.show_greyline = False
+        self.show_sun = True
+        self.show_moon = False
+        self.moon: geo.MoonInfo | None = None   # set by the app while View ▸ Moon is on
+        self.moon_tracking = False
         self.beamwidth = 30.0                   # degrees, total: the wedge drawn around the heading
         self._night: QImage | None = None
         self._night_key = None
@@ -354,6 +401,25 @@ class BaseMapView(QWidget):
 
     def set_long_path(self, on: bool):
         self.preset_panel.long_path.setChecked(on)
+
+    def set_show_sun(self, on: bool):
+        self.show_sun = on
+        self.update()
+
+    def set_show_moon(self, on: bool):
+        self.show_moon = on
+        self.preset_panel.set_show_moon(on)
+        self._place_overlays()
+        self.update()
+
+    def set_moon(self, info: "geo.MoonInfo | None"):
+        self.moon = info
+        self.update()
+
+    def set_moon_tracking(self, on: bool):
+        self.moon_tracking = on
+        self.preset_panel.moon_track.setChecked(on)
+        self.update()
 
     def set_units(self, units: str):
         self.units = units
@@ -528,7 +594,7 @@ class BaseMapView(QWidget):
         if clip is not None:
             p.setClipPath(clip)
         self.paint_night(p)
-        self.paint_sun_and_terminator(p)
+        self.paint_sky(p)
         p.restore()
 
     def _greyline_sub(self) -> tuple[float, float]:
@@ -552,21 +618,64 @@ class BaseMapView(QWidget):
                         self._night)
             p.restore()
 
-    def paint_sun_and_terminator(self, p: QPainter):
-        """The sunrise/sunset line and the sun marker (in the projection as it stands)."""
-        if not self.show_greyline or not self.has_location:
+    def paint_sky(self, p: QPainter):
+        """The sunrise/sunset line (with the grey line), the sun marker (View ▸ Sun) and the
+        moon marker (View ▸ Moon), in the projection as it stands."""
+        if not self.has_location:
             return
-        sub = self._greyline_sub()
         p.save()
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
-        p.setPen(QPen(TERMINATOR_COLOR, 2))
-        p.setBrush(Qt.BrushStyle.NoBrush)
-        for poly in self._terminator_polylines(sub):
-            p.drawPolyline(poly)
-        pt = self.project(*sub)
-        if pt is not None:
-            self._paint_sun(p, pt)
+        if self.show_greyline or self.show_sun:
+            sub = self._greyline_sub()
+            if self.show_greyline:
+                p.setPen(QPen(TERMINATOR_COLOR, 2))
+                p.setBrush(Qt.BrushStyle.NoBrush)
+                for poly in self._terminator_polylines(sub):
+                    p.drawPolyline(poly)
+            pt = self.project(*sub) if self.show_sun else None
+            if pt is not None:
+                self._paint_sun(p, pt)
+        if self.show_moon and self.moon is not None:
+            pt = self.project(*self.moon.sublunar)
+            if pt is not None:
+                self._paint_moon(p, pt)
         p.restore()
+
+    def _paint_moon(self, p: QPainter, pt: QPointF, r: float = 7.0):
+        """The moon, with its phase: lit side to the right while waxing (as seen from the north)."""
+        m = self.moon
+        p.setPen(QPen(QColor(0, 0, 0, 140), 1))
+        p.setBrush(MOON_DARK)
+        p.drawEllipse(pt, r, r)
+        k = m.illuminated
+        if k > 0.01:
+            # lit half-disc on the sun's side, plus or minus a half-ellipse for the terminator
+            sign = 1.0 if m.waxing else -1.0
+            lit = QPainterPath()
+            lit.moveTo(pt.x(), pt.y() - r)
+            lit.arcTo(QRectF(pt.x() - r, pt.y() - r, 2 * r, 2 * r), 90.0, -180.0 * sign)
+            e = abs(1.0 - 2.0 * k) * r                 # half-width of the terminator ellipse
+            bulge = -sign if k > 0.5 else sign         # gibbous: bulges to the dark side
+            lit.arcTo(QRectF(pt.x() - e, pt.y() - r, 2 * e, 2 * r), -90.0, 180.0 * bulge)
+            lit.closeSubpath()
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(MOON_COLOR)
+            p.drawPath(lit)
+        p.setPen(QPen(MOON_COLOR, 1.2))
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        p.drawEllipse(pt, r + 0.5, r + 0.5)
+
+    def moon_pen(self) -> QPen | None:
+        """The pen for the line along the moon's azimuth: solid while the moon is up, faint
+        and dashed while it is below the horizon. None when the moon isn't shown."""
+        if not (self.show_moon and self.moon is not None and self.has_location):
+            return None
+        c = QColor(MOON_COLOR)
+        if self.moon.el >= 0.0:
+            c.setAlpha(200)
+            return QPen(c, 2, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap)
+        c.setAlpha(110)
+        return QPen(c, 1.5, Qt.PenStyle.DashLine)
 
     def _terminator_polylines(self, sub: tuple[float, float]) -> list[QPolygonF]:
         """The terminator in screen space, split where it leaves the map or wraps at ±180°."""
@@ -642,12 +751,29 @@ class BaseMapView(QWidget):
         rows = [("ROTOR", "—°" if self.rotor_az is None else f"{self.rotor_az:.0f}°", self.rotor_color())]
         if self.target_bearing is not None:
             rows.append(("TARGET", f"{self.target_bearing:.0f}°", TARGET_COLOR))
+        note = ""          # a small line under the moon row: when it rises, while it's down
+        if self.show_moon and self.moon is not None:
+            m = self.moon
+            tag = "TRACKING" if self.moon_tracking else ""
+            if m.el >= 0.0:
+                label = "  ·  ".join(x for x in ("MOON", f"EL {m.el:.0f}°", tag) if x)
+                rows.append((label, f"{m.az:.0f}°", MOON_COLOR))
+            else:
+                dim = QColor(MOON_COLOR)
+                dim.setAlpha(130)
+                rows.append(("MOON  ·  BELOW HORIZON", f"{m.az:.0f}°", dim))
+                if m.rise is not None:
+                    t, az = m.rise
+                    note = (f"rises {time.strftime('%H:%M', time.localtime(t))}"
+                            f" ({time.strftime('%H:%MZ', time.gmtime(t))}) at {az:.0f}°")
 
         # translucent backing so the read-out stays legible over busy maps;
         # it sits below the control row when that is across the top
         top = self.top_inset() if self.controls_at("top-left") else 0
-        h = len(rows) * (fm_big.height() + fm_small.height() + 4) + 10
-        w = max(fm_big.horizontalAdvance("888°"), fm_small.horizontalAdvance("TARGET")) + 20
+        h = len(rows) * (fm_big.height() + fm_small.height() + 4) + 10 + \
+            (fm_small.height() + 2 if note else 0)
+        w = max(fm_big.horizontalAdvance("888°"), fm_small.horizontalAdvance("TARGET"),
+                *(fm_small.horizontalAdvance(r[0]) for r in rows), fm_small.horizontalAdvance(note)) + 20
         p.setPen(Qt.PenStyle.NoPen)
         p.setBrush(QColor(16, 22, 28, 170))
         p.drawRoundedRect(6, 6 + top, w, h, 6, 6)
@@ -661,6 +787,10 @@ class BaseMapView(QWidget):
             p.setPen(color)
             p.drawText(QPointF(x, y + fm_big.ascent()), value)
             y += fm_big.height() + fm_small.height() + 4
+        if note:
+            p.setFont(small)
+            p.setPen(DIM_TEXT)
+            p.drawText(QPointF(x, y - 2), note)
 
         self.zoom_control.refresh(*self.zoom_limits(), self.is_zoomed())
         p.setFont(small)

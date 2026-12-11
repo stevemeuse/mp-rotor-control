@@ -136,3 +136,38 @@ class WrapTests(unittest.TestCase):
         after = v.screen_to_latlon(anchor)
         self.assertAlmostEqual(after[0], before[0], places=6)
         self.assertAlmostEqual(after[1], before[1], places=6)
+
+
+class BeamTests(unittest.TestCase):
+    """The shaded beam must cover the beam at every heading and zoom, over the pole too
+    (it used to vanish for some headings: the outline was mangled before filling)."""
+
+    def test_beam_is_filled(self):
+        import math
+        from PyQt6.QtGui import QColor
+        from rotor_control.regionview import BEAM_STEP
+        v = RegionView(next(r for r in REGIONS if r.key == "north_america"))
+        v.resize(1000, 800)
+        v.set_location(*geo.grid_to_latlon("FN42la"))
+        v.set_beamwidth(15)
+        for ppd in (12.0, 120.0, 1200.0):
+            v.ppd = ppd
+            v.clat, v.clon = v.lat0, v.lon0
+            st = v.to_screen(v.lat0, v.lon0)
+            for az in range(0, 360, 15):
+                v.rotor_az = float(az)
+                img = v._render_beam(QColor("#ff9f1c"))
+                checked = 0
+                for d_km in (20, 150, 1000, 3000):
+                    lat, lon = geo.destination(v.lat0, v.lon0, az + 3.0, d_km / geo.EARTH_RADIUS_KM)
+                    p = v.to_screen(lat, lon)
+                    if not (0 <= p.x() < 1000 and 0 <= p.y() < 800) or math.hypot(p.x() - st.x(), p.y() - st.y()) < 15:
+                        continue
+                    checked += 1
+                    alpha = img.pixel(round(p.x() / BEAM_STEP), round(p.y() / BEAM_STEP)) >> 24
+                    self.assertGreater(alpha, 0, (ppd, az, d_km))
+                # and well outside the beam stays clear
+                lat, lon = geo.destination(v.lat0, v.lon0, az + 40.0, 300 / geo.EARTH_RADIUS_KM)
+                p = v.to_screen(lat, lon)
+                if 0 <= p.x() < 1000 and 0 <= p.y() < 800:
+                    self.assertEqual(img.pixel(round(p.x() / BEAM_STEP), round(p.y() / BEAM_STEP)) >> 24, 0)

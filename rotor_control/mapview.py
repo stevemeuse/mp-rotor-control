@@ -204,6 +204,10 @@ class WorldView(BaseMapView):
         self._paint_heard(p, R)
         self._paint_rings(p, c, R)
         self._paint_azimuth_scale(p, c, R)
+        pen = self.moon_pen()
+        if pen is not None:                 # the moon's azimuth: a straight line from the centre
+            p.setPen(pen)
+            p.drawLine(c, self._edge_point(self.moon.az))
         self._paint_target(p, c, R)
         self._paint_rotor(p, c, R)
 

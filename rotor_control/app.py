@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import math
 import sys
+import time
 from pathlib import Path
 
 from PyQt6.QtCore import QCoreApplication, Qt, QTimer, QUrl
@@ -46,12 +47,19 @@ class MainWindow(QMainWindow):
             v.longPathToggled.connect(self.set_long_path)
             v.hoverChanged.connect(self._on_hover)
             v.presetChosen.connect(self.turn_to_preset)
+            v.moonPointRequested.connect(self.point_at_moon)
+            v.moonTrackToggled.connect(self.set_moon_tracking)
             self.stack.addWidget(v)
         self.setCentralWidget(self.stack)
         # the last place asked for (short-path bearing, lat, lon, label); long-path mode flips it
         self._request: tuple[float, float | None, float | None, str] | None = None
         self.long_path = False
         QShortcut(QKeySequence("Ctrl+L"), self, activated=lambda: self.set_long_path(not self.long_path))
+        # Track Moon: the bearing the antenna was last sent to for the moon, None when not tracking
+        self._moon_aim: float | None = None
+        QShortcut(QKeySequence("Ctrl+M"), self, activated=self.point_at_moon)
+        QShortcut(QKeySequence("Ctrl+Shift+M"), self,
+                  activated=lambda: self.set_moon_tracking(not self.moon_tracking))
 
         self.rotor = hamlib.RotorClient(self)
         self.rotor.connectedChanged.connect(self._on_connected_changed)
@@ -82,6 +90,12 @@ class MainWindow(QMainWindow):
                                      timeout=lambda: self.map.update() if self.settings.show_greyline else None)
         self._greyline_tick.start()
         self._apply_greyline(self.settings.show_greyline)
+        for v in self.views:
+            v.set_show_sun(self.settings.show_sun)
+        # the moon moves about a quarter of a degree a minute (faster high in the sky):
+        # recompute it, repaint and, while tracking, re-aim every 15 s
+        self._moon_timer = QTimer(self, interval=15_000, timeout=self._moon_tick)
+        self._apply_moon(self.settings.show_moon)
         for r in self.regions:
             r.set_show_grid(self.settings.show_grid)
             r.set_show_states(self.settings.show_states)
@@ -107,7 +121,7 @@ class MainWindow(QMainWindow):
         self.act_connect.setShortcut(QKeySequence("Ctrl+K"))
         self.act_disconnect = main.addAction("&Disconnect", self.disconnect_rotor)
         self.act_disconnect.setEnabled(False)
-        self.act_stop = main.addAction("S&top rotor", self.rotor.stop_rotor)
+        self.act_stop = main.addAction("S&top rotor", self.stop_rotor)
         self.act_stop.setShortcut(QKeySequence(Qt.Key.Key_Escape))
         main.addSeparator()
         a = main.addAction("E&xit", self.close)
@@ -136,6 +150,8 @@ class MainWindow(QMainWindow):
                             lambda on: [r.set_show_states(on) for r in self.regions])
         self._toggle_action(view, "Distance &rings (world view)", "show_rings", self.world.set_show_rings)
         self._toggle_action(view, "Gr&ey line (day / night)", "show_greyline", self._apply_greyline)
+        self._toggle_action(view, "S&un", "show_sun", lambda on: [v.set_show_sun(on) for v in self.views])
+        self._toggle_action(view, "Moo&n (azimuth, Point at Moon, Track Moon)", "show_moon", self._apply_moon)
         pos_menu = view.addMenu("Controls &position")
         self.position_group = QActionGroup(self)
         for key, text in CONTROL_POSITIONS:
@@ -202,7 +218,7 @@ class MainWindow(QMainWindow):
         self.grid_box = self.controls.grid_box
         self.controls.turnBearing.connect(lambda: self.turn_to(self.bearing_box.value()))
         self.controls.turnGrid.connect(self.turn_to_grid)
-        self.controls.stop.connect(self.rotor.stop_rotor)
+        self.controls.stop.connect(self.stop_rotor)
         QShortcut(QKeySequence("Ctrl+G"), self, activated=lambda: (self.grid_box.setFocus(),
                                                                    self.grid_box.selectAll()))
 
@@ -224,6 +240,8 @@ class MainWindow(QMainWindow):
             for v in self.views:
                 v.set_location(lat, lon)
             self.setWindowTitle(f"MP Rotor Control — {self.settings.grid}")
+            if hasattr(self, "_moon_timer"):
+                self._moon_tick()
 
     def _load_initial_map(self):
         available = maps.discover_maps()
@@ -309,9 +327,12 @@ class MainWindow(QMainWindow):
         self.conn_label.setText("  Not connected")
 
     def turn_to(self, bearing: float, lat: float | None = None, lon: float | None = None,
-                what: str = ""):
+                what: str = "", moon: bool = False):
         """Turn toward a short-path bearing (and the place it leads to, if any); in long-path
-        mode the antenna goes to the reciprocal bearing instead."""
+        mode the antenna goes to the reciprocal bearing instead. Any turn not made for the
+        moon (moon=True) ends Track Moon."""
+        if not moon and self.moon_tracking:
+            self._end_moon_tracking()
         bearing %= 360.0
         self._request = (bearing, lat, lon, what)
         short_path = None
@@ -335,6 +356,116 @@ class MainWindow(QMainWindow):
             return
         self.rotor.set_azimuth(bearing)
         self.statusBar().showMessage(f"Turning to {desc}", 8000)
+
+    def stop_rotor(self):
+        """Stop button / Esc: stop the rotor, and Track Moon with it."""
+        if self.moon_tracking:
+            self._end_moon_tracking()
+        self.rotor.stop_rotor()
+
+    # ---------------------------------------------------------------- moon
+    @property
+    def moon_tracking(self) -> bool:
+        return self._moon_aim is not None
+
+    def _station(self) -> tuple[float, float] | None:
+        return geo.grid_to_latlon(self.settings.grid) if geo.is_valid_grid(self.settings.grid) else None
+
+    def _moon_now(self) -> geo.MoonInfo | None:
+        st = self._station()
+        return None if st is None else geo.moon_info(*st, time.time())
+
+    def _apply_moon(self, on: bool):
+        if not on and self.moon_tracking:
+            self._end_moon_tracking("Moon hidden: Track Moon stopped")
+        for v in self.views:
+            v.set_show_moon(on)
+        if on:
+            self._moon_timer.start()
+            self._moon_tick()
+        else:
+            self._moon_timer.stop()
+            for v in self.views:
+                v.set_moon(None)
+
+    def moon_step(self) -> float:
+        """How far the moon may drift before Track Moon turns the antenna again."""
+        if self.settings.moon_track_step_deg > 0:
+            return float(self.settings.moon_track_step_deg)
+        return max(2.0, min(180, max(5, int(self.settings.beamwidth_deg))) / 4.0)
+
+    def _moon_tick(self):
+        info = self._moon_now() if self.settings.show_moon else None
+        for v in self.views:
+            v.set_moon(info)
+        if not self.moon_tracking:
+            return
+        if info is None:
+            self._end_moon_tracking()
+        elif info.el < 0.0:
+            self._end_moon_tracking("The moon has set: Track Moon stopped")
+        elif abs((info.az - self._moon_aim + 180.0) % 360.0 - 180.0) >= self.moon_step():
+            self._aim_at_moon(info)
+
+    def _aim_at_moon(self, info: geo.MoonInfo):
+        self._moon_aim = info.az
+        self.bearing_box.setValue(round(info.az) % 360)
+        tracking = ", tracking" if self.moon_tracking else ""
+        self.turn_to(info.az, what=f"the moon (elevation {info.el:.0f}°{tracking})", moon=True)
+
+    def _moon_rise_text(self, info: geo.MoonInfo) -> str:
+        if info.rise is None:
+            return "The moon is below the horizon"
+        t, az = info.rise
+        return (f"The moon is below the horizon; it rises at {time.strftime('%H:%M', time.localtime(t))} "
+                f"({time.strftime('%H:%MZ', time.gmtime(t))}) at {az:.0f}°")
+
+    def point_at_moon(self):
+        """Point at Moon / Ctrl+M: turn to the moon's azimuth once (long path off)."""
+        if not self.settings.show_moon:
+            self.statusBar().showMessage("Turn on View ▸ Moon first", 8000)
+            return
+        info = self._moon_now()
+        if info is None:
+            self.statusBar().showMessage("Set your own grid square in Main ▸ Setup… first", 8000)
+            return
+        if self.long_path:
+            self._show_long_path(False)
+        if self.moon_tracking:
+            self._aim_at_moon(info)
+            return
+        self.bearing_box.setValue(round(info.az) % 360)
+        below = " — below the horizon" if info.el < 0.0 else ""
+        self.turn_to(info.az, what=f"the moon (elevation {info.el:.0f}°{below})", moon=True)
+
+    def set_moon_tracking(self, on: bool):
+        """Track Moon / Ctrl+Shift+M: keep the antenna on the moon until it sets."""
+        if not on:
+            if self.moon_tracking:
+                self._end_moon_tracking("Track Moon stopped")
+            return
+        info = self._moon_now() if self.settings.show_moon else None
+        if info is None or info.el < 0.0:
+            for v in self.views:
+                v.set_moon_tracking(False)
+            self.statusBar().showMessage(
+                "Turn on View ▸ Moon first" if not self.settings.show_moon
+                else "Set your own grid square in Main ▸ Setup… first" if info is None
+                else self._moon_rise_text(info) + ": nothing to track yet", 10000)
+            return
+        if self.long_path:
+            self._show_long_path(False)
+        self._moon_aim = info.az
+        for v in self.views:
+            v.set_moon_tracking(True)
+        self._aim_at_moon(info)
+
+    def _end_moon_tracking(self, message: str = ""):
+        self._moon_aim = None
+        for v in self.views:
+            v.set_moon_tracking(False)
+        if message:
+            self.statusBar().showMessage(message, 10000)
 
     def _apply_beamwidth(self):
         bw = min(180, max(5, int(self.settings.beamwidth_deg)))

@@ -58,6 +58,16 @@ class SetupDialog(QDialog):
                                   "Roughly: 3-element Yagi 60-70°, 5-element 45-50°, "
                                   "long Yagi or stacked array 25-35°.")
         sf.addRow("Antenna beamwidth:", self.beamwidth)
+        self.moon_step = QSpinBox()
+        self.moon_step.setRange(0, 45)
+        self.moon_step.setSuffix("°")
+        self.moon_step.setSpecialValueText("Auto (¼ of the beamwidth)")
+        self.moon_step.setValue(settings.moon_track_step_deg)
+        self.moon_step.setToolTip("While Track Moon is on, the antenna turns again each time the moon "
+                                  "has drifted this far from where it last pointed.\n"
+                                  "Auto uses a quarter of the beamwidth (at least 2°), so the moon "
+                                  "never leaves the main lobe and the rotor isn't nudged constantly.")
+        sf.addRow("Moon tracking step:", self.moon_step)
         main.addWidget(station)
 
         # ------------------------------------------------------- connection
@@ -345,6 +355,7 @@ class SetupDialog(QDialog):
         s.grid = geo.normalize_grid(g)
         s.units = self.units.currentData()
         s.beamwidth_deg = self.beamwidth.value()
+        s.moon_track_step_deg = self.moon_step.value()
         s.connection = "serial" if self.rb_serial.isChecked() else "network"
         if self.model.currentData() is not None:
             s.rotor_model = int(self.model.currentData())
