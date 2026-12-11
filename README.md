@@ -59,6 +59,7 @@ It can also highlight the map based on WSJT/JTDX UDP broadcast packets:
 
 ## Todo
 
+- Add network positioning from logbook/wsjt, etc
 
 ## Dependencies
 
