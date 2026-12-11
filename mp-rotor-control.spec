@@ -1,5 +1,5 @@
 Name:           mp-rotor-control
-Version:        1.7.1
+Version:        1.7.2
 Release:        1%{?dist}
 Summary:        Antenna rotor control on a great-circle world map
 License:        GPL-3.0-or-later AND LicenseRef-Public-Domain
@@ -52,6 +52,13 @@ make install DESTDIR=%{buildroot} PREFIX=%{_prefix} PYTHON=%{__python3}
 %{_mandir}/man1/%{name}.1*
 
 %changelog
+* Fri Dec 11 2026 Steve Meuse (N1JFU) <stevemeuse@users.noreply.github.com> - 1.7.2-1
+- New A button beside Stop: automatic positioning. While it's on (green), the antenna turns to each station you select in WSJT-X or JTDX (double-click a decode), using the DX Grid they broadcast. Shortcut Ctrl+Shift+A.
+- New P button beside Stop parks the antenna at the new Parking direction setting (Setup). Shortcut Ctrl+P.
+- The status bar's WSJT-X read-out moved to the far left and now lists the bands being heard, lowest first (e.g. 40m, 20m, 6m), from every copy of WSJT-X or JTDX that is sending. A band drops off after the heard-square fade time. Status messages no longer hide it.
+- MP Rotor Control now picks up where you left off: the window size and position, each map's zoom and pan, Long Path, Track Moon (if the moon is still up), the last target and the heard grid squares (if they haven't faded) are restored at start-up. The antenna is never turned at start-up, except to resume Track Moon.
+- Aurora: View > Aurora shades NOAA SWPC's OVATION aurora forecast (the chance of aurora about an hour ahead) on every map, refreshed every 10 minutes while on. The status bar shows the forecast time, and hovering the map shows the aurora chance under the cursor.
+
 * Fri Dec 11 2026 Steve Meuse (N1JFU) <stevemeuse@users.noreply.github.com> - 1.7.1-1
 - Moon: View > Moon shows where the moon is overhead (with its phase), a line along its azimuth from your station (solid while it's up, dashed while it's below the horizon) and its azimuth and elevation, or the time and bearing of the next moonrise.
 - New Point at Moon (Ctrl+M) and Track Moon (Ctrl+Shift+M) buttons above the presets. Track Moon keeps the antenna on the moon, turning again each time it drifts a step away (Setup > Moon tracking step; automatic is a quarter of the beamwidth), and stops when the moon sets or you turn the antenna yourself.

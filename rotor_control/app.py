@@ -2,17 +2,18 @@
 
 from __future__ import annotations
 
+import json
 import math
 import sys
 import time
 from pathlib import Path
 
-from PyQt6.QtCore import QCoreApplication, Qt, QTimer, QUrl
+from PyQt6.QtCore import QByteArray, QCoreApplication, QSettings, Qt, QTimer, QUrl
 from PyQt6.QtGui import QAction, QActionGroup, QDesktopServices, QIcon, QKeySequence, QShortcut
 from PyQt6.QtWidgets import (QApplication, QDialog, QLabel, QMainWindow, QMessageBox, QStackedWidget,
                              QStatusBar, QTextBrowser, QVBoxLayout)
 
-from . import __author__, __url__, __version__, geo, hamlib, maps, wsjtx
+from . import __author__, __url__, __version__, aurora, geo, hamlib, maps, wsjtx
 from .mapview import WorldView
 from .controlpanel import ControlPanel
 from .regions import REGIONS
@@ -26,6 +27,38 @@ CONTROL_POSITIONS = [("top-left", "&Top left"), ("top-right", "Top &right"),
                      ("bottom-left", "&Bottom left"), ("bottom-right", "Bottom ri&ght")]
 DOCS = ROOT / "docs" / "USER_GUIDE.md"
 ICON = ROOT / "data" / "mp-rotor-control.svg"
+
+
+class StatusBar(QStatusBar):
+    """A status bar whose messages don't hide the widgets on its left. QStatusBar hides its
+    normal widgets while showing a message; here messages go in a label of their own, to
+    the right of the WSJT-X read-out, so that stays put at the far left."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self._msg = QLabel()
+        self._msg.setMinimumWidth(1)          # long messages are cut, never widen the window
+        self._clear = QTimer(self, singleShot=True, timeout=self.clearMessage)
+
+    def add_message_area(self):
+        """Call after the left-hand widgets are added: messages go to their right."""
+        self.addWidget(self._msg, 1)
+
+    def showMessage(self, text: str, timeout: int = 0):
+        self._msg.setText(text)
+        self._msg.setToolTip(text)
+        if timeout > 0:
+            self._clear.start(timeout)
+        else:
+            self._clear.stop()
+
+    def clearMessage(self):
+        self._clear.stop()
+        self._msg.clear()
+        self._msg.setToolTip("")
+
+    def currentMessage(self) -> str:
+        return self._msg.text()
 
 
 class MainWindow(QMainWindow):
@@ -71,6 +104,8 @@ class MainWindow(QMainWindow):
         self.wsjtx = wsjtx.WsjtxListener(self.heard, self)
         self.wsjtx.spotted.connect(lambda _s: self._heard_repaint.start())
         self.wsjtx.stateChanged.connect(self._update_wsjtx_label)
+        self.wsjtx.dxSelected.connect(self._on_dx_selected)
+        self.wsjtx.bandsChanged.connect(self._update_wsjtx_label)
         # decodes arrive in bursts at the end of each period: repaint once per burst
         self._heard_repaint = QTimer(self, singleShot=True, interval=250, timeout=self._refresh_heard)
         self._heard_fade = QTimer(self, interval=20_000, timeout=self._refresh_heard)
@@ -96,6 +131,10 @@ class MainWindow(QMainWindow):
         # recompute it, repaint and, while tracking, re-aim every 15 s
         self._moon_timer = QTimer(self, interval=15_000, timeout=self._moon_tick)
         self._apply_moon(self.settings.show_moon)
+        self.aurora = aurora.AuroraFeed(self)
+        self.aurora.updated.connect(self._on_aurora)
+        self.aurora.failed.connect(lambda _e: self._update_aurora_label())
+        self._apply_aurora(self.settings.show_aurora)
         for r in self.regions:
             r.set_show_grid(self.settings.show_grid)
             r.set_show_states(self.settings.show_states)
@@ -103,6 +142,8 @@ class MainWindow(QMainWindow):
         self._preset_shortcuts: list[QShortcut] = []
         self._apply_presets()
         self._apply_wsjtx()
+
+        self._restore_session()
 
         if not self.settings.grid:
             QTimer.singleShot(300, self.open_setup)
@@ -150,6 +191,7 @@ class MainWindow(QMainWindow):
                             lambda on: [r.set_show_states(on) for r in self.regions])
         self._toggle_action(view, "Distance &rings (world view)", "show_rings", self.world.set_show_rings)
         self._toggle_action(view, "Gr&ey line (day / night)", "show_greyline", self._apply_greyline)
+        self._toggle_action(view, "&Aurora (NOAA forecast)", "show_aurora", self._apply_aurora)
         self._toggle_action(view, "S&un", "show_sun", lambda on: [v.set_show_sun(on) for v in self.views])
         self._toggle_action(view, "Moo&n (azimuth, Point at Moon, Track Moon)", "show_moon", self._apply_moon)
         pos_menu = view.addMenu("Controls &position")
@@ -219,16 +261,24 @@ class MainWindow(QMainWindow):
         self.controls.turnBearing.connect(lambda: self.turn_to(self.bearing_box.value()))
         self.controls.turnGrid.connect(self.turn_to_grid)
         self.controls.stop.connect(self.stop_rotor)
+        self.controls.autoToggled.connect(self.set_auto_follow)
+        self.controls.park.connect(self.park)
+        QShortcut(QKeySequence("Ctrl+Shift+A"), self,
+                  activated=lambda: self.set_auto_follow(not self.controls.auto.isChecked()))
+        QShortcut(QKeySequence("Ctrl+P"), self, activated=self.park)
         QShortcut(QKeySequence("Ctrl+G"), self, activated=lambda: (self.grid_box.setFocus(),
                                                                    self.grid_box.selectAll()))
 
     def _build_statusbar(self):
-        sb = QStatusBar()
+        sb = StatusBar()
         self.setStatusBar(sb)
+        self.wsjtx_label = QLabel()             # far left: squares heard and bands
+        sb.addWidget(self.wsjtx_label)
+        self.aurora_label = QLabel()            # which aurora forecast is on the map
+        sb.addWidget(self.aurora_label)
+        sb.add_message_area()
         self.hover_label = QLabel()
         sb.addPermanentWidget(self.hover_label)
-        self.wsjtx_label = QLabel()
-        sb.addPermanentWidget(self.wsjtx_label)
         self.conn_label = QLabel()
         sb.addPermanentWidget(self.conn_label)
         self._on_connected_changed(False)
@@ -333,6 +383,17 @@ class MainWindow(QMainWindow):
         moon (moon=True) ends Track Moon."""
         if not moon and self.moon_tracking:
             self._end_moon_tracking()
+        bearing, desc = self._show_target(bearing, lat, lon, what)
+        if not self.rotor.is_connected:
+            self.statusBar().showMessage(f"Not connected — would turn to {desc}", 8000)
+            return
+        self.rotor.set_azimuth(bearing)
+        self.statusBar().showMessage(f"Turning to {desc}", 8000)
+
+    def _show_target(self, bearing: float, lat: float | None, lon: float | None,
+                     what: str) -> tuple[float, str]:
+        """Record and draw a target (long path applied) without turning anything. Returns
+        the heading the antenna should go to and a description for the status bar."""
         bearing %= 360.0
         self._request = (bearing, lat, lon, what)
         short_path = None
@@ -350,12 +411,7 @@ class MainWindow(QMainWindow):
             lat = lon = None   # the line now heads away from the place: no cross-hair on it
         for v in self.views:
             v.set_target(lat, lon, bearing, short_path)
-        desc = f"{what} — {bearing:.0f}°" if what else f"{bearing:.0f}°"
-        if not self.rotor.is_connected:
-            self.statusBar().showMessage(f"Not connected — would turn to {desc}", 8000)
-            return
-        self.rotor.set_azimuth(bearing)
-        self.statusBar().showMessage(f"Turning to {desc}", 8000)
+        return bearing, (f"{what} — {bearing:.0f}°" if what else f"{bearing:.0f}°")
 
     def stop_rotor(self):
         """Stop button / Esc: stop the rotor, and Track Moon with it."""
@@ -467,6 +523,46 @@ class MainWindow(QMainWindow):
         if message:
             self.statusBar().showMessage(message, 10000)
 
+    # ------------------------------------------------------------- aurora
+    def _apply_aurora(self, on: bool):
+        if on:
+            self.aurora.start()
+            m = self.aurora.latest
+        else:
+            self.aurora.stop()
+            m = None
+        for v in self.views:
+            v.set_aurora(m)
+        self._update_aurora_label()
+
+    def _on_aurora(self, m):
+        if self.settings.show_aurora:
+            for v in self.views:
+                v.set_aurora(m)
+        self._update_aurora_label()
+
+    def _update_aurora_label(self):
+        lab = self.aurora_label
+        if not self.settings.show_aurora:
+            lab.setText("")
+            return
+        m, err = self.aurora.latest, self.aurora.error
+        if m is None:
+            lab.setText("  Aurora: no data yet  " if err else "  Aurora: downloading…  ")
+            lab.setStyleSheet("color: #c0392b;" if err else "")
+            lab.setToolTip(f"Couldn't download the NOAA aurora forecast: {err}\nRetrying every 2 minutes."
+                           if err else "Downloading the NOAA SWPC aurora forecast")
+            return
+        lab.setText(f"  Aurora: {m.forecast_hhmm() or '?'}  ")
+        lab.setStyleSheet("color: #c0392b;" if err else "")
+        tip = (f"NOAA SWPC OVATION aurora forecast for {m.forecast.replace('T', ' ')} "
+               f"(from observations at {m.observed.replace('T', ' ')}).\n"
+               f"Shaded by the chance of aurora: green low, through yellow, to red.\n"
+               f"Refreshed every 10 minutes.")
+        if err:
+            tip += f"\nThe last refresh failed ({err}); showing the previous forecast."
+        lab.setToolTip(tip)
+
     def _apply_beamwidth(self):
         bw = min(180, max(5, int(self.settings.beamwidth_deg)))
         for v in self.views:
@@ -512,6 +608,8 @@ class MainWindow(QMainWindow):
             self._heard_fade.stop()
             heard = None
         self.act_clear_heard.setEnabled(s.wsjtx_enabled)
+        # A needs the listener: on at start-up if it was left on, off if listening stops
+        self.controls.auto.setChecked(s.auto_follow and self.wsjtx.listening)
         for v in self.views:
             v.set_heard(heard)
         self._update_wsjtx_label()
@@ -535,9 +633,17 @@ class MainWindow(QMainWindow):
             self.wsjtx_label.setToolTip(self.wsjtx.state)
             return
         n = len(self.heard.squares())
-        self.wsjtx_label.setText(f"  WSJT-X: {n} square{'s' if n != 1 else ''}  ")
+        mins = self.settings.heard_fade_min
+        bands = self.wsjtx.active_bands(mins * 60.0)
+        text = f"WSJT-X: {n} square{'s' if n != 1 else ''}"
+        if bands:
+            text += "  ·  " + ", ".join(bands)
+        self.wsjtx_label.setText(f"  {text}  ")
         self.wsjtx_label.setStyleSheet("")
-        self.wsjtx_label.setToolTip(self.wsjtx.state.replace("WSJT-X: l", "L"))
+        self.wsjtx_label.setToolTip(
+            self.wsjtx.state.replace("WSJT-X: l", "L") + "\n"
+            + (f"Bands heard from in the last {mins} minutes (every copy of WSJT-X / JTDX)"
+               if bands else f"Nothing heard from WSJT-X / JTDX in the last {mins} minutes"))
 
     def turn_to_preset(self, label: str, heading: float):
         self.bearing_box.setValue(round(heading) % 360)
@@ -550,10 +656,15 @@ class MainWindow(QMainWindow):
             self.statusBar().showMessage(
                 f"'{text}' is not a complete Maidenhead grid square — enter 6 characters, e.g. JN18eu", 8000)
             return
+        self._aim_at_grid(text)
+
+    def _aim_at_grid(self, grid: str, who: str = ""):
+        """Turn toward the centre of a grid square (shown in the Grid box); `who` names the
+        station there, e.g. "K1ABC via WSJT-X"."""
         if not geo.is_valid_grid(self.settings.grid):
             self.statusBar().showMessage("Set your own grid square in Main ▸ Setup… first", 8000)
             return
-        grid = geo.normalize_grid(text)
+        grid = geo.normalize_grid(grid)
         self.grid_box.setText(grid)
         self.controls.grid_field.set_error(False)
         lat, lon = geo.grid_to_latlon(grid)
@@ -562,8 +673,51 @@ class MainWindow(QMainWindow):
         d = dist / geo.KM_PER_MILE if self.settings.units == "mi" else dist
         country = self.countries.lookup(lat, lon)
         what = f"{grid} ({country + ', ' if country else ''}{d:,.0f} {self.settings.units})"
+        if who:
+            what = f"{who}, {what}"
         self.bearing_box.setValue(round(bearing) % 360)
         self.turn_to(bearing, lat, lon, what)
+
+    # ------------------------------------------- A: automatic positioning
+    def set_auto_follow(self, on: bool):
+        """The A button / Ctrl+Shift+A: follow the station selected in WSJT-X or JTDX."""
+        if on and not self.wsjtx.listening:
+            self.controls.auto.setChecked(False)
+            self.statusBar().showMessage(
+                "Automatic positioning needs WSJT-X listening: turn it on in Main ▸ Setup… ▸ WSJT-X", 10000)
+            return
+        self.controls.auto.setChecked(on)
+        if self.settings.auto_follow != on:
+            self.settings.auto_follow = on
+            self.settings.save()
+        if not on:
+            self.statusBar().showMessage("Automatic positioning off", 6000)
+            return
+        cur = self.wsjtx.current_dx
+        if cur is not None:
+            self._on_dx_selected(*cur)          # aim at whatever is selected right now
+        else:
+            self.statusBar().showMessage("Automatic positioning on: double-click a station in "
+                                         "WSJT-X or JTDX to turn to it", 10000)
+
+    def _on_dx_selected(self, client: str, call: str, grid: str):
+        """WSJT-X / JTDX changed its DX Call or DX Grid (a decode was double-clicked)."""
+        if not self.controls.auto.isChecked() or not call:
+            return
+        if geo.is_valid_grid(grid):
+            self._aim_at_grid(grid, f"{call} via {client}")
+        else:
+            self.statusBar().showMessage(f"{client}: {call} selected, but there's no grid square "
+                                         f"for it yet; the antenna stays put", 10000)
+
+    def park(self):
+        """The P button / Ctrl+P: turn to the parking direction (always the heading itself,
+        so Long Path goes off)."""
+        if self.long_path:
+            self._show_long_path(False)
+        heading = int(self.settings.park_heading) % 360
+        self.bearing_box.setValue(heading)
+        self.turn_to(heading, what="park")
 
     def _on_map_clicked(self, lat, lon, bearing, dist):
         self.bearing_box.setValue(round(bearing) % 360)
@@ -604,10 +758,12 @@ class MainWindow(QMainWindow):
             return
         d = dist / geo.KM_PER_MILE if self.settings.units == "mi" else dist
         country = self.countries.lookup(lat, lon)
+        au = (aurora.percent_at(self.aurora.latest, lat, lon) if self.settings.show_aurora else 0.0)
         self.hover_label.setText(
             f"{country + '  ·  ' if country else ''}{geo.latlon_to_grid(lat, lon)}  ·  "
             f"{abs(lat):.1f}°{'N' if lat >= 0 else 'S'} {abs(lon):.1f}°{'E' if lon >= 0 else 'W'}  ·  "
-            f"bearing {bearing:.0f}°  ·  {d:,.0f} {self.settings.units}")
+            f"bearing {bearing:.0f}°  ·  {d:,.0f} {self.settings.units}"
+            + (f"  ·  aurora {au:.0f}%" if au >= aurora.MIN_PERCENT else ""))
 
     def _on_connected_changed(self, ok: bool):
         self.act_connect.setText("Re&connect" if ok else "&Connect")
@@ -619,6 +775,10 @@ class MainWindow(QMainWindow):
             self.conn_label.setStyleSheet("color: #c0392b;")
         for v in getattr(self, "views", []):
             v.set_rotor(v.rotor_az, ok)
+        if ok and getattr(self, "_moon_aim", None) is not None:
+            info = self._moon_now()               # Track Moon was waiting for the rotor
+            if info is not None and info.el >= 0.0:
+                self._aim_at_moon(info)
 
     def _on_position(self, az, _el):
         for v in self.views:
@@ -655,9 +815,83 @@ class MainWindow(QMainWindow):
             f'Report problems: <a href="{__url__}/issues">GitHub issues</a></p>'
             f"<p>Hamlib: {hamlib.hamlib_version()}</p>"
             "<p>License: GNU GPL v3 or later.<br>"
-            "Map data: Natural Earth (public domain), NASA Blue Marble (public domain).</p>")
+            "Map data: Natural Earth (public domain), NASA Blue Marble (public domain).<br>"
+            "Aurora forecast: NOAA Space Weather Prediction Center OVATION model (public domain).</p>")
+
+    # ------------------------------------------------------ session state
+    @staticmethod
+    def _heard_file() -> Path:
+        return Path(QSettings().fileName()).with_name("heard.json")
+
+    def _save_session(self):
+        """Window, zoom, Long Path, Track Moon, the last target and the heard squares."""
+        s = self.settings
+        s.window_geometry = bytes(self.saveGeometry().toBase64()).decode("ascii")
+        s.view_state_json = json.dumps({k: v.view_state() for k, v in zip(self.view_keys, self.views)})
+        s.long_path = self.long_path
+        s.moon_tracking = self.moon_tracking
+        target = {"bearing_box": self.bearing_box.value(), "grid_box": self.grid_box.text()}
+        if self._request is not None:
+            target["request"] = list(self._request)
+        s.last_target_json = json.dumps(target)
+        s.save()
+        try:
+            f = self._heard_file()
+            f.parent.mkdir(parents=True, exist_ok=True)
+            f.write_text(json.dumps(self.heard.to_list()), encoding="utf-8")
+        except OSError:
+            pass
+
+    def _restore_session(self):
+        s = self.settings
+        if s.window_geometry:
+            self.restoreGeometry(QByteArray.fromBase64(s.window_geometry.encode("ascii")))
+        try:
+            states = json.loads(s.view_state_json or "{}")
+        except ValueError:
+            states = {}
+        for k, v in zip(self.view_keys, self.views):
+            if isinstance(states, dict) and isinstance(states.get(k), dict):
+                v.restore_view_state(states[k])
+        self._show_long_path(s.long_path)
+        # the last target: drawn and filled in again, but the antenna is not turned
+        try:
+            target = json.loads(s.last_target_json or "{}")
+            self.bearing_box.setValue(int(target.get("bearing_box", 0)))
+            self.grid_box.setText(str(target.get("grid_box", "")))
+            req = target.get("request")
+            if req and len(req) == 4:
+                bearing = float(req[0])
+                lat = None if req[1] is None else float(req[1])
+                lon = None if req[2] is None else float(req[2])
+                self._request = (bearing, lat, lon, str(req[3]))
+                self._show_target(*self._request)
+        except (ValueError, TypeError, AttributeError):
+            pass
+        try:
+            self.heard.from_list(json.loads(self._heard_file().read_text(encoding="utf-8")))
+            self._refresh_heard()
+        except (OSError, ValueError):
+            pass
+        if s.moon_tracking:
+            info = self._moon_now() if s.show_moon else None
+            if info is not None and info.el >= 0.0:
+                self._moon_aim = info.az
+                for v in self.views:
+                    v.set_moon_tracking(True)
+                if self.rotor.is_connected:
+                    self._aim_at_moon(info)
+                else:
+                    self.statusBar().showMessage(
+                        "Track Moon resumed: the antenna follows the moon once the rotor connects", 10000)
+            else:
+                s.moon_tracking = False
+                if info is not None:
+                    self.statusBar().showMessage(self._moon_rise_text(info) + ": Track Moon is off", 10000)
 
     def closeEvent(self, e):
+        self._save_session()
+        self.aurora.stop()
         self.wsjtx.stop()
         self.rotor.stop()
         super().closeEvent(e)

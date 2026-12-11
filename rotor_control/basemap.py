@@ -15,7 +15,7 @@ from PyQt6.QtGui import (QAction, QColor, QFont, QFontMetrics, QIcon, QImage, QP
                          QPen, QPixmap, QPolygonF)
 from PyQt6.QtWidgets import QAbstractButton, QMenu, QToolButton, QToolTip, QVBoxLayout, QWidget
 
-from . import geo
+from . import aurora, geo
 
 ROTOR_COLOR = QColor("#ff9f1c")
 TARGET_COLOR = QColor("#3ad6ff")
@@ -368,6 +368,9 @@ class BaseMapView(QWidget):
         self.beamwidth = 30.0                   # degrees, total: the wedge drawn around the heading
         self._night: QImage | None = None
         self._night_key = None
+        self.aurora: "aurora.AuroraMap | None" = None   # set while View ▸ Aurora is on
+        self._aurora_img: QImage | None = None
+        self._aurora_key = None
 
         self.zoom_control = ZoomControl(self)
         self.preset_panel = PresetPanel(self)
@@ -401,6 +404,10 @@ class BaseMapView(QWidget):
 
     def set_long_path(self, on: bool):
         self.preset_panel.long_path.setChecked(on)
+
+    def set_aurora(self, m: "aurora.AuroraMap | None"):
+        self.aurora = m
+        self.update()
 
     def set_show_sun(self, on: bool):
         self.show_sun = on
@@ -490,6 +497,13 @@ class BaseMapView(QWidget):
         """factor < 1 zooms in."""
 
     def reset_zoom(self):
+        pass
+
+    def view_state(self) -> dict:
+        """Zoom and pan, to save on exit."""
+        return {}
+
+    def restore_view_state(self, d: dict):
         pass
 
     def is_zoomed(self) -> bool:
@@ -594,6 +608,7 @@ class BaseMapView(QWidget):
         if clip is not None:
             p.setClipPath(clip)
         self.paint_night(p)
+        self.paint_aurora(p)
         self.paint_sky(p)
         p.restore()
 
@@ -692,6 +707,34 @@ class BaseMapView(QWidget):
         if len(cur) > 1:
             lines.append(QPolygonF(cur))
         return lines
+
+    def paint_aurora(self, p: QPainter):
+        """The aurora forecast, shaded per pixel (so it wraps by itself)."""
+        if self.aurora is None or not self.has_location:
+            return
+        key = (self.width(), self.height(), self.projection_key(), id(self.aurora))
+        if key != self._aurora_key:
+            self._aurora_img = self._render_aurora()
+            self._aurora_key = key
+        if self._aurora_img is not None:
+            st = GREYLINE_STEP
+            p.save()
+            p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+            p.drawImage(QRectF(-st / 2, -st / 2, self._aurora_img.width() * st, self._aurora_img.height() * st),
+                        self._aurora_img)
+            p.restore()
+
+    def _render_aurora(self) -> QImage | None:
+        st = GREYLINE_STEP
+        nx, ny = self.width() // st + 2, self.height() // st + 2
+        if nx < 2 or ny < 2:
+            return None
+        px, py = np.meshgrid(np.arange(nx, dtype=np.float64) * st, np.arange(ny, dtype=np.float64) * st)
+        lat, lon, valid = self.screen_grid_latlon(px, py)
+        a, r, g, b = aurora.colours(aurora.sample(self.aurora, lat, lon))
+        a[~valid] = r[~valid] = g[~valid] = b[~valid] = 0
+        argb = np.ascontiguousarray((a << 24) | (r << 16) | (g << 8) | b)
+        return QImage(argb.tobytes(), nx, ny, nx * 4, QImage.Format.Format_ARGB32_Premultiplied).copy()
 
     def _render_night(self, sub: tuple[float, float]) -> QImage | None:
         st = GREYLINE_STEP

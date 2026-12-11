@@ -68,6 +68,14 @@ class SetupDialog(QDialog):
                                   "Auto uses a quarter of the beamwidth (at least 2°), so the moon "
                                   "never leaves the main lobe and the rotor isn't nudged constantly.")
         sf.addRow("Moon tracking step:", self.moon_step)
+        self.park = QSpinBox()
+        self.park.setRange(0, 359)
+        self.park.setWrapping(True)
+        self.park.setSuffix("°")
+        self.park.setValue(int(settings.park_heading) % 360)
+        self.park.setToolTip("The heading the P (park) button turns the antenna to, e.g. into the "
+                             "prevailing wind or out of the way.")
+        sf.addRow("Parking direction:", self.park)
         main.addWidget(station)
 
         # ------------------------------------------------------- connection
@@ -356,6 +364,7 @@ class SetupDialog(QDialog):
         s.units = self.units.currentData()
         s.beamwidth_deg = self.beamwidth.value()
         s.moon_track_step_deg = self.moon_step.value()
+        s.park_heading = self.park.value()
         s.connection = "serial" if self.rb_serial.isChecked() else "network"
         if self.model.currentData() is not None:
             s.rotor_model = int(self.model.currentData())

@@ -55,6 +55,16 @@ class WorldView(BaseMapView):
         self.range_rad = math.pi
         self._schedule()
 
+    def view_state(self) -> dict:
+        return {"range": self.range_rad}
+
+    def restore_view_state(self, d: dict):
+        try:
+            self.range_rad = min(math.pi, max(MIN_RANGE_RAD, float(d["range"])))
+        except (KeyError, TypeError, ValueError):
+            return
+        self._schedule()
+
     def is_zoomed(self) -> bool:
         return self.range_rad < math.pi - 1e-6
 

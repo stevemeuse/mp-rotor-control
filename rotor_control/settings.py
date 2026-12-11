@@ -30,11 +30,20 @@ class Settings:
     show_states: bool = True
     show_greyline: bool = True        # day/night shading and grey line on every map
     show_sun: bool = True             # sun marker where it is overhead
+    show_aurora: bool = False         # NOAA SWPC aurora forecast overlay (downloaded while on)
     show_moon: bool = False           # moon marker, azimuth line, read-out and moon buttons
     moon_track_step_deg: int = 0      # Track Moon re-aims after this much drift; 0 = beamwidth / 4
     beamwidth_deg: int = 30           # antenna beamwidth (total, degrees) drawn around the heading
     controls_position: str = "top-left"   # Bearing/Grid/Stop row: top-left|top-right|bottom-left|bottom-right
     auto_connect: bool = True
+    auto_follow: bool = False         # the A button: turn to the station selected in WSJT-X / JTDX
+    park_heading: int = 0             # the P button turns here
+    # --- session state, saved on exit and restored at start-up
+    window_geometry: str = ""         # base64 QMainWindow.saveGeometry()
+    long_path: bool = False
+    moon_tracking: bool = False       # resumed only if the moon is still up
+    last_target_json: str = ""        # the last turn: bearing/place/label and the two boxes
+    view_state_json: str = ""         # {view key: zoom / pan}
     presets_json: str = "[]"          # [[label, heading], ...] -- use .presets
     wsjtx_enabled: bool = False       # listen for WSJT-X/JTDX/MSHV UDP broadcasts
     wsjtx_port: int = 2237

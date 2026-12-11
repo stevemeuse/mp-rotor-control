@@ -28,10 +28,10 @@ def header(kind, client="WSJT-X", schema=3):
     return struct.pack(">III", wsjtx.MAGIC, schema, kind) + utf8(client)
 
 
-def status(dial_hz, mode="FT8", client="WSJT-X"):
-    return (header(1, client) + struct.pack(">Q", dial_hz) + utf8(mode) + utf8("") + utf8("-10")
+def status(dial_hz, mode="FT8", client="WSJT-X", dx_call="", dx_grid=""):
+    return (header(1, client) + struct.pack(">Q", dial_hz) + utf8(mode) + utf8(dx_call) + utf8("-10")
             + utf8("FT8") + b"\x00\x00\x00" + struct.pack(">ii", 1500, 1500) + utf8("N1JFU")
-            + utf8("FN42") + utf8("") + b"\x00" + utf8("") + b"\x00\x00")
+            + utf8("FN42") + utf8(dx_grid) + b"\x00" + utf8("") + b"\x00\x00")
 
 
 def decode(message, snr=-12, mode="~", low=False, client="WSJT-X"):
@@ -187,3 +187,65 @@ class MapPaintTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class DxSelectionTests(unittest.TestCase):
+    def test_status_carries_dx_call_and_grid(self):
+        m = parse_datagram(status(14_074_000, dx_call="k1abc", dx_grid="FN31"))
+        self.assertEqual((m.dx_call, m.dx_grid), ("K1ABC", "FN31"))
+
+    def test_short_status_has_no_dx(self):
+        short = header(1) + struct.pack(">Q", 14_074_000) + utf8("FT8")
+        m = parse_datagram(short)
+        self.assertEqual((m.mode, m.dx_call, m.dx_grid), ("FT8", "", ""))
+
+    def test_listener_signals_changes_only(self):
+        lst = wsjtx.WsjtxListener(HeardStations())
+        got = []
+        lst.dxSelected.connect(lambda *a: got.append(a))
+        lst.feed(status(14_074_000, dx_call="K1ABC", dx_grid="FN31"))
+        lst.feed(status(14_074_000, dx_call="K1ABC", dx_grid="FN31"))      # repeat: nothing
+        lst.feed(status(14_074_000, dx_call="JA1XYZ", dx_grid=""))
+        lst.feed(status(14_074_000, dx_call="JA1XYZ", dx_grid="PM95"))     # Lookup found the grid
+        lst.feed(status(14_074_000, dx_call="G4ABC", dx_grid="IO91", client="JTDX"))
+        lst.feed(status(14_074_000))                                       # cleared after the QSO
+        self.assertEqual(got, [("WSJT-X", "K1ABC", "FN31"), ("WSJT-X", "JA1XYZ", ""),
+                               ("WSJT-X", "JA1XYZ", "PM95"), ("JTDX", "G4ABC", "IO91"),
+                               ("WSJT-X", "", "")])
+        self.assertEqual(lst.current_dx, None)
+
+
+class BandTests(unittest.TestCase):
+    def test_bands_from_several_copies(self):
+        hb = lambda client: header(0, client) + struct.pack(">I", 3) + utf8("2.7.0") + utf8("")
+        lst = wsjtx.WsjtxListener(HeardStations())
+        changes = []
+        lst.bandsChanged.connect(lambda: changes.append(1))
+        self.assertEqual(parse_datagram(hb("JTDX")), wsjtx.Heartbeat("JTDX"))
+        lst.feed(hb("WSJT-X"))                               # no band known yet: nothing
+        self.assertEqual(lst.active_bands(900), [])
+        lst.feed(status(14_074_000, client="WSJT-X"))
+        lst.feed(status(50_313_000, client="WSJT-X - 6m"))
+        lst.feed(status(7_074_000, client="JTDX"))
+        lst.feed(decode("CQ K1ABC FN42", client="JTDX"))
+        self.assertEqual(lst.active_bands(900), ["40m", "20m", "6m"])
+        self.assertEqual(len(changes), 3)
+        # 20 minutes on, only the 6m copy is still sending heartbeats
+        later = time.time() + 1200
+        lst.band_seen["6m"] = later
+        self.assertEqual(lst.active_bands(900, now=later), ["6m"])
+        lst.feed(hb("WSJT-X"))                               # a heartbeat brings 20m back
+        self.assertEqual(lst.active_bands(900), ["20m", "6m"])
+
+
+class SaveHeardTests(unittest.TestCase):
+    def test_round_trip_skips_faded(self):
+        now = time.time()
+        h = HeardStations(15)
+        h.add(wsjtx.Spot("K1ABC", "FN31", -10, "FT8", "20m", True, now - 60))
+        h.add(wsjtx.Spot("OLD1", "EM10", -15, "FT8", "20m", False, now - 3600))
+        h2 = HeardStations(15)
+        self.assertEqual(h2.from_list(h.to_list(), now=now), 1)
+        self.assertEqual(list(h2.squares(now)), ["FN31"])
+        self.assertEqual(h2.from_list("junk"), 0)
+        self.assertEqual(h2.from_list([{"call": "X"}]), 0)

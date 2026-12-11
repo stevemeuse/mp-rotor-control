@@ -9,6 +9,9 @@ from PyQt6.QtWidgets import QGridLayout, QHBoxLayout, QLabel, QLineEdit, QWidget
 
 from .basemap import DIM_TEXT, TARGET_COLOR, TEXT_COLOR, PanelButton
 
+#: the A button while automatic positioning is on
+AUTO_COLOR = QColor("#3ddc84")
+
 ERROR_COLOR = QColor("#ff5d5d")
 
 _EDIT_STYLE = ("QLineEdit { background: transparent; border: none; padding: 0; color: %s;"
@@ -113,6 +116,23 @@ class BearingEdit(QLineEdit):
         e.accept()
 
 
+class AutoButton(PanelButton):
+    """A: automatic positioning from WSJT-X / JTDX. Solid green while on."""
+
+    def __init__(self, parent=None):
+        super().__init__("A", "Automatic positioning: turn to each station you select in WSJT-X or "
+                         "JTDX (double-click a decode). Needs WSJT-X listening on in Setup "
+                         "(Ctrl+Shift+A)", parent)
+        self.setCheckable(True)
+
+    def colors(self):
+        if not self.isChecked():
+            return super().colors()
+        bg = AUTO_COLOR.lighter(115) if self.underMouse() and not self.isDown() else AUTO_COLOR
+        dark = QColor(20, 20, 20)
+        return bg, QPen(AUTO_COLOR.darker(140), 2), dark, dark
+
+
 class ControlPanel(QWidget):
     """Bearing + Turn, Grid + Turn and Stop in one row. The main window moves it onto
     whichever map is showing, into the corner chosen in View ▸ Controls position."""
@@ -120,6 +140,9 @@ class ControlPanel(QWidget):
     turnBearing = pyqtSignal()
     turnGrid = pyqtSignal()
     stop = pyqtSignal()
+    #: the A button was pressed: automatic positioning on?
+    autoToggled = pyqtSignal(bool)
+    park = pyqtSignal()
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -148,6 +171,11 @@ class ControlPanel(QWidget):
         turn_g.clicked.connect(self.turnGrid)
         stop = PanelButton("Stop", "Stop the rotor (Esc)")
         stop.clicked.connect(self.stop)
+        self.auto = AutoButton()
+        self.auto.clicked.connect(self.autoToggled)
+        park = PanelButton("P", "Park: turn the antenna to the parking direction set in "
+                           "Main ▸ Setup… (Ctrl+P)")
+        park.clicked.connect(self.park)
 
         h = self.grid_field.height()
         bw = max(turn_b.content_width(), 64)
@@ -155,13 +183,16 @@ class ControlPanel(QWidget):
             b.setFixedSize(bw, h)
         stop.setFixedHeight(h)
         stop.setFixedWidth(bw)
+        for b in (self.auto, park):
+            b.setFixedSize(h, h)
         #: "top-left", "top-right", "bottom-left" or "bottom-right" of the map
         self.corner = "top-left"
 
         lay = QGridLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
         lay.setSpacing(4)
-        for col, w in enumerate((self.bearing_field, turn_b, None, self.grid_field, turn_g, None, stop)):
+        for col, w in enumerate((self.bearing_field, turn_b, None, self.grid_field, turn_g, None,
+                                     stop, self.auto, park)):
             if w is None:
                 lay.setColumnMinimumWidth(col, 6)      # a little air between the groups
             else:

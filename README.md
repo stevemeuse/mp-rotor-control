@@ -45,10 +45,13 @@ It can also highlight the map based on WSJT/JTDX UDP broadcast packets:
 - **Bearing and grid-square entry**, plus up to 8 **preset headings** (Alt+1 … Alt+8)
 - **Live rotor heading** with the antenna's beamwidth drawn around it
 - **Grey line:** day/night shading with the sunrise/sunset line and the sun's position
+- **Aurora:** NOAA's live aurora forecast shaded on the map
 - **Moon (EME):** azimuth, elevation and moonrise time; **Point at Moon** and
   **Track Moon**, which follows the moon until it sets
 - **WSJT-X / JTDX / MSHV integration:** highlights the grid squares you're hearing, with
   CQ callers brightest
+- **Automatic positioning (A):** turns to the station you double-click in WSJT-X or JTDX
+- **Park (P)** button with a parking direction you choose
 - **Any Hamlib rotor:** over a local serial port (the program runs rotctld for you) or
   over the network to a running rotctld
 - **Hover info:** country, grid square, bearing and distance under the cursor
@@ -60,6 +63,7 @@ It can also highlight the map based on WSJT/JTDX UDP broadcast packets:
 ## Todo
 
 - Add network positioning from logbook/wsjt, etc
+- Add and test elevation control for EME
 
 ## Dependencies
 

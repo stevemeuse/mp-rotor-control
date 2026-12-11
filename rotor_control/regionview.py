@@ -140,6 +140,24 @@ class RegionView(BaseMapView):
     def reset_zoom(self):
         self.fit()
 
+    def view_state(self) -> dict:
+        if self._fitted:
+            return {"fitted": True}
+        return {"fitted": False, "ppd": self.ppd, "clat": self.clat, "clon": self.clon}
+
+    def restore_view_state(self, d: dict):
+        try:
+            if d.get("fitted", True):
+                return
+            ppd, clat, clon = float(d["ppd"]), float(d["clat"]), float(d["clon"])
+        except (AttributeError, KeyError, TypeError, ValueError):
+            return
+        self.ppd = min(MAX_PX_PER_DEG, max(0.5, ppd))
+        self.clat, self.clon = clat, (clon + 180.0) % 360.0 - 180.0
+        self._clamp_center()
+        self._fitted = False
+        self._invalidate()
+
     def is_zoomed(self) -> bool:
         return not self._fitted
 
@@ -244,6 +262,7 @@ class RegionView(BaseMapView):
 
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         self.paint_night(p)                  # per pixel, so it wraps by itself: once
+        self.paint_aurora(p)                 # likewise
         for self._shift in self._copies():  # everything else once per copy of the world
             self.paint_sky(p)
             if self.has_location:

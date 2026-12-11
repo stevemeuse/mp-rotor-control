@@ -7,7 +7,9 @@ Qt QDataStream with a magic number, a schema number, a message type and the
 sending program's id, followed by the type's fields.
 
 We only listen. The messages used are:
-  1  Status      -- dial frequency and mode, to label spots with a band
+  0  Heartbeat   -- sent every 15 s: the program (and so its band) is still there
+  1  Status      -- dial frequency and mode, to label spots with a band; and the
+                    DX Call / DX Grid boxes, filled when you double-click a decode
   2  Decode      -- FT8/FT4/JT65/... text such as "CQ K1ABC FN42"
   10 WSPRDecode  -- WSPR spots, which carry the grid in their own field
 """
@@ -23,7 +25,7 @@ from PyQt6.QtCore import QObject, pyqtSignal
 from PyQt6.QtNetwork import QAbstractSocket, QHostAddress, QNetworkInterface, QUdpSocket
 
 MAGIC = 0xADBCCBDA
-STATUS, DECODE, WSPR_DECODE = 1, 2, 10
+HEARTBEAT, STATUS, DECODE, WSPR_DECODE = 0, 1, 2, 10
 DEFAULT_PORT = 2237
 
 # The single-character mode codes WSJT-X puts in Decode messages.
@@ -101,6 +103,13 @@ class Status:
     client: str
     dial_hz: int
     mode: str
+    dx_call: str = ""
+    dx_grid: str = ""
+
+
+@dataclass
+class Heartbeat:
+    client: str
 
 
 @dataclass
@@ -126,8 +135,8 @@ class WsprDecode:
 
 
 def parse_datagram(data: bytes):
-    """Return a Status, Decode or WsprDecode for a WSJT-X datagram, or None for
-    anything else (other message types, other programs, or damaged packets)."""
+    """Return a Heartbeat, Status, Decode or WsprDecode for a WSJT-X datagram, or None
+    for anything else (other message types, other programs, or damaged packets)."""
     r = _Reader(data)
     try:
         if r.u32() != MAGIC:
@@ -135,8 +144,25 @@ def parse_datagram(data: bytes):
         r.u32()                         # schema: 2 and 3 share the layout of these fields
         kind = r.u32()
         client = r.utf8()
+        if kind == HEARTBEAT:
+            return Heartbeat(client)
         if kind == STATUS:
-            return Status(client, r.u64(), r.utf8())
+            st = Status(client, r.u64(), r.utf8())
+            try:
+                st.dx_call = r.utf8().strip().upper()
+                r.utf8()                # report
+                r.utf8()                # Tx mode
+                r.boolean()             # Tx enabled
+                r.boolean()             # transmitting
+                r.boolean()             # decoding
+                r.u32()                 # Rx DF
+                r.u32()                 # Tx DF
+                r.utf8()                # DE call
+                r.utf8()                # DE grid
+                st.dx_grid = r.utf8().strip()
+            except ValueError:          # an older or shorter Status: no DX fields
+                st.dx_call = st.dx_grid = ""
+            return st
         if kind == DECODE:
             new = r.boolean()
             r.u32()                     # time (ms since midnight)
@@ -231,6 +257,25 @@ class HeardStations:
     def add(self, spot: Spot):
         self._spots[spot.call] = spot
 
+    def to_list(self) -> list[dict]:
+        """The spots, for saving (see from_list)."""
+        return [vars(s).copy() for s in self._spots.values()]
+
+    def from_list(self, items, now: float | None = None) -> int:
+        """Add saved spots back, skipping any that have faded out since. Returns how many."""
+        now = time.time() if now is None else now
+        n = 0
+        for d in items if isinstance(items, list) else []:
+            try:
+                s = Spot(str(d["call"]), str(d["grid"]), int(d["snr"]), str(d["mode"]), str(d["band"]),
+                         bool(d["cq"]), float(d["when"]))
+            except (KeyError, TypeError, ValueError):
+                continue
+            if now - s.when < self.fade_s:
+                self.add(s)
+                n += 1
+        return n
+
     def clear(self):
         self._spots.clear()
 
@@ -304,11 +349,20 @@ class WsjtxListener(QObject):
     spotted = pyqtSignal(object)
     #: human-readable listener state for the status bar
     stateChanged = pyqtSignal(str)
+    #: a band started sending (one stops being listed by active_bands() after a while)
+    bandsChanged = pyqtSignal()
+    #: the DX Call / DX Grid in a WSJT-X/JTDX changed: client id, call, grid (either may be "")
+    dxSelected = pyqtSignal(str, str, str)
 
     def __init__(self, heard: HeardStations, parent=None):
         super().__init__(parent)
         self.heard = heard
         self.bands: dict[str, tuple[str, str]] = {}
+        self.dx: dict[str, tuple[str, str]] = {}      # client id -> (DX call, DX grid)
+        #: the most recent DX selection in any client: (client, call, grid), or None
+        self.current_dx: tuple[str, str, str] | None = None
+        #: band -> when anything last arrived from a client tuned to it (time.time())
+        self.band_seen: dict[str, float] = {}
         self.sock: QUdpSocket | None = None
         self.state = "off"
         self.port = 0
@@ -350,6 +404,14 @@ class WsjtxListener(QObject):
             self.sock = None
         self._set_state("off")
 
+    def active_bands(self, within_s: float, now: float | None = None) -> list[str]:
+        """Bands anything arrived on in the last within_s seconds, lowest frequency first."""
+        now = time.time() if now is None else now
+        for b in [b for b, t in self.band_seen.items() if now - t > within_s]:
+            del self.band_seen[b]
+        order = {name: i for i, (_lo, _hi, name) in enumerate(_BANDS)}
+        return sorted(self.band_seen, key=lambda b: order.get(b, len(order)))
+
     @property
     def listening(self) -> bool:
         return self.sock is not None
@@ -363,6 +425,20 @@ class WsjtxListener(QObject):
         msg = parse_datagram(data)
         if msg is None:
             return None
+        if isinstance(msg, Status):
+            self.bands[msg.client] = (band_name(msg.dial_hz), msg.mode)
+        band = self.bands.get(msg.client, ("", ""))[0]
+        if band:
+            if band not in self.band_seen:
+                self.band_seen[band] = time.time()
+                self.bandsChanged.emit()
+            self.band_seen[band] = time.time()
+        if isinstance(msg, Status):
+            sel = (msg.dx_call, msg.dx_grid)
+            if self.dx.get(msg.client) != sel:
+                self.dx[msg.client] = sel
+                self.current_dx = (msg.client, *sel) if msg.dx_call else None
+                self.dxSelected.emit(msg.client, *sel)
         spot = self.heard.handle(msg, self.bands)
         if spot is not None:
             self.spotted.emit(spot)

@@ -45,6 +45,8 @@ map" used by amateur radio operators. In this projection:
 | Turn to a grid square | Type it in the **Grid** box (e.g. `JN18eu`) and press Enter or **Turn**. `Ctrl+G` jumps to the box |
 | Turn to a preset | Click a preset button (lower-right of the map) or press **Alt+1** … **Alt+8** |
 | Stop the rotor | **Stop** button or **Esc** |
+| Follow the station selected in WSJT-X / JTDX | **A** button beside Stop, or **Ctrl+Shift+A** (green while on) |
+| Park the antenna | **P** button beside Stop, or **Ctrl+P** |
 
 * The **orange line** with the shaded wedge is where the rotor is pointing **now**, read
   from the controller about once a second. The wedge is your antenna's beamwidth, set in
@@ -63,6 +65,9 @@ map" used by amateur radio operators. In this projection:
   The antenna turns toward the centre of that square. The status bar shows the square,
   its country and distance, and the bearing. Clicking the map fills the box with the
   clicked square.
+* **P** (park) turns the antenna to the **parking direction** set in **Main ▸ Setup… ▸
+  Parking direction** (default 0°). It always goes to that heading itself, so it switches
+  Long Path off.
 * **Long Path**, in the lower-right corner of the map above the presets, reverses the
   antenna: it turns 180° from the heading the rotor is on right now, so 10° becomes
   190°. While it is on, the button is **yellow**, and every new turn (map click,
@@ -105,8 +110,11 @@ square of every station you decode. It works on all three maps.
   how long ago. **Click** it to turn the antenna there, as usual.
 * On the world map, a square too small to see at the current zoom is shown as a dot.
 * **View ▸ Clear heard grid squares** empties the map.
-* The status bar, bottom right, shows how many squares are lit, or *not listening* in red
-  if the port could not be opened.
+* The status bar, at the far left, shows how many squares are lit and the **bands** being
+  heard, lowest first, e.g. `WSJT-X: 23 squares · 40m, 20m, 6m`. Every copy of WSJT-X or
+  JTDX that sends to MP Rotor Control counts, so running several at once lists them all. A
+  band drops off once nothing has come from it for the fade time. If the port could not be
+  opened it says *not listening* in red. Messages such as "Turning to…" appear to its right.
 
 Only messages that include a grid square can be mapped, mainly CQ calls and the first
 reply of a QSO. Signal reports, RR73 and 73 don't carry one. WSPR spots always do.
@@ -131,6 +139,29 @@ all get a copy:
    MP Rotor Control and in each other program.
 
 MP Rotor Control only listens. It never sends anything to WSJT-X.
+
+### Automatic positioning (the A button)
+
+With **A** on (it turns green), the antenna follows the station you select in WSJT-X or
+JTDX. When you double-click a decode, WSJT-X fills its **DX Call** and **DX Grid** boxes
+and broadcasts them, and MP Rotor Control turns to the centre of that grid square. The
+Grid box, the target line and the status bar show the station, its country and distance,
+as if you had clicked the map. Typing a call and grid into WSJT-X, or pressing its
+**Lookup** button, works the same way.
+
+* A needs **Listen for WSJT-X decodes** turned on in **Setup ▸ WSJT-X** (the same setup as
+  above). Without it the button won't stay on, and the status bar says why.
+* Turning A on aims straight away at the station already selected, if there is one. A stays
+  on, or off, the next time you start the program.
+* The antenna only turns when the selection **changes** to a station with a grid square.
+  If WSJT-X has no grid for the station (a reply such as `N1JFU K1ABC -12` doesn't carry
+  one, and WSJT-X only fills it from your `CALL3.TXT`), the status bar says so and the
+  antenna stays put until a grid arrives.
+* Grids from FT8 and FT4 are 4 characters (about 150 × 110 km), which is plenty for DX
+  but can be several degrees out for nearby stations.
+* **Long Path** applies: with it on, the antenna goes to the long path to the station.
+* Your own turns still work while A is on; the next station you select turns it again.
+  Turning to a selected station ends **Track Moon**.
 
 ## Views
 
@@ -187,6 +218,25 @@ its own, with or without the grey line). The shading follows the clock and moves
 degree west every minute. It's worked out from your computer's clock, so keep the clock
 right (most Linux systems sync it automatically). Turn it off from the same menu item.
 
+### Aurora
+
+**View ▸ Aurora (NOAA forecast)** shades where aurora is likely, on every map, from the
+OVATION model run by NOAA's Space Weather Prediction Center. It shows the chance of
+seeing aurora about half an hour to an hour ahead, for every degree of latitude and
+longitude: faint green for a few percent, through yellow, to red at 90% and over.
+
+* The status bar, at the left, shows which forecast is on the map (e.g. `Aurora: 22:47Z`,
+  in UTC). Hover it for the observation and forecast times.
+* Hovering over the map adds the aurora chance under the cursor to the status bar.
+* The forecast is downloaded when you turn it on and every 10 minutes after, about 1 MB
+  each time, from `services.swpc.noaa.gov`. Nothing is downloaded while it's off. If a
+  download fails, the label turns red and the last forecast stays on the map; it retries
+  every 2 minutes.
+
+Aurora matters on the air: it absorbs HF signals on polar paths (so a path that skirts the
+oval may do better than the short path straight through it), and on 6 m and 2 m it allows
+aurora scatter, worked by beaming north toward the oval.
+
 ### Moon (EME)
 
 **View ▸ Moon** adds the moon to every map:
@@ -238,6 +288,22 @@ added to its name (e.g. `mymap.png.title`).
 
 **Zoom:** the **+ / −** buttons at the top right of the map, the mouse wheel, `Ctrl` `+` /
 `Ctrl` `−`, or **View ▸ Reset view** (`Ctrl+0`).
+
+## Picking up where you left off
+
+When you close MP Rotor Control it remembers, as well as everything in Setup and the
+View menu:
+
+* the window's size and position
+* the zoom and pan of each map
+* **Long Path**, and **A** (automatic positioning)
+* the last target: the Bearing and Grid boxes, the target line and the TARGET read-out.
+  They are drawn again at start-up, but the antenna is **not** turned.
+* the heard grid squares, as long as they haven't faded out in the meantime
+* **Track Moon**: it carries on (once the rotor connects) if the moon is still up;
+  otherwise it's off and the status bar says when the moon next rises.
+
+Press **Home** on a map to reset its zoom.
 
 ## Troubleshooting
 
