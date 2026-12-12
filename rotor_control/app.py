@@ -36,6 +36,10 @@ class StatusBar(QStatusBar):
 
     def __init__(self, parent=None):
         super().__init__(parent)
+        # Black like the maps above it; labels that set no colour of their own get light text.
+        self.setStyleSheet("QStatusBar { background: #000000; color: #e8eef2; }"
+                           "QStatusBar::item { border: none; }"
+                           "QStatusBar QLabel { color: #e8eef2; }")
         self._msg = QLabel()
         self._msg.setMinimumWidth(1)          # long messages are cut, never widen the window
         self._clear = QTimer(self, singleShot=True, timeout=self.clearMessage)
@@ -549,12 +553,12 @@ class MainWindow(QMainWindow):
         m, err = self.aurora.latest, self.aurora.error
         if m is None:
             lab.setText("  Aurora: no data yet  " if err else "  Aurora: downloading…  ")
-            lab.setStyleSheet("color: #c0392b;" if err else "")
+            lab.setStyleSheet("color: #ff5d5d;" if err else "")
             lab.setToolTip(f"Couldn't download the NOAA aurora forecast: {err}\nRetrying every 2 minutes."
                            if err else "Downloading the NOAA SWPC aurora forecast")
             return
         lab.setText(f"  Aurora: {m.forecast_hhmm() or '?'}  ")
-        lab.setStyleSheet("color: #c0392b;" if err else "")
+        lab.setStyleSheet("color: #ff5d5d;" if err else "")
         tip = (f"NOAA SWPC OVATION aurora forecast for {m.forecast.replace('T', ' ')} "
                f"(from observations at {m.observed.replace('T', ' ')}).\n"
                f"Shaded by the chance of aurora: green low, through yellow, to red.\n"
@@ -629,7 +633,7 @@ class MainWindow(QMainWindow):
             return
         if not self.wsjtx.listening:
             self.wsjtx_label.setText("  WSJT-X: not listening  ")
-            self.wsjtx_label.setStyleSheet("color: #c0392b;")
+            self.wsjtx_label.setStyleSheet("color: #ff5d5d;")
             self.wsjtx_label.setToolTip(self.wsjtx.state)
             return
         n = len(self.heard.squares())
@@ -769,10 +773,10 @@ class MainWindow(QMainWindow):
         self.act_connect.setText("Re&connect" if ok else "&Connect")
         if ok:
             self.conn_label.setText(f"  ● Connected: {self.rotor.description}")
-            self.conn_label.setStyleSheet("color: #2a9d4b;")
+            self.conn_label.setStyleSheet("color: #3ddc84;")
         else:
             self.conn_label.setText("  ○ Not connected")
-            self.conn_label.setStyleSheet("color: #c0392b;")
+            self.conn_label.setStyleSheet("color: #ff5d5d;")
         for v in getattr(self, "views", []):
             v.set_rotor(v.rotor_az, ok)
         if ok and getattr(self, "_moon_aim", None) is not None:
