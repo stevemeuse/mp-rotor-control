@@ -8,8 +8,9 @@ import sys
 import time
 from pathlib import Path
 
-from PyQt6.QtCore import QByteArray, QCoreApplication, QSettings, Qt, QTimer, QUrl
-from PyQt6.QtGui import QAction, QActionGroup, QDesktopServices, QIcon, QKeySequence, QShortcut
+from PyQt6.QtCore import QByteArray, QCoreApplication, QSettings, QSize, Qt, QTimer, QUrl
+from PyQt6.QtGui import (QAction, QActionGroup, QDesktopServices, QIcon, QKeySequence, QPainter, QPalette,
+                         QShortcut)
 from PyQt6.QtWidgets import (QApplication, QDialog, QLabel, QMainWindow, QMessageBox, QStackedWidget,
                              QStatusBar, QTextBrowser, QVBoxLayout)
 
@@ -29,6 +30,34 @@ DOCS = ROOT / "docs" / "USER_GUIDE.md"
 ICON = ROOT / "data" / "mp-rotor-control.svg"
 
 
+class StatusLabel(QLabel):
+    """A status-bar label that never makes the window wider. A plain QLabel won't go
+    narrower than its text, so a long hover read-out or band list would raise the
+    window's minimum width, and Qt then widens the window by itself -- just after the
+    user has dragged it narrower. This one asks for its full width when there's room and
+    otherwise shortens its text with "…"."""
+
+    MIN_WIDTH = 24
+
+    def minimumSizeHint(self) -> QSize:
+        return QSize(min(self.MIN_WIDTH, super().minimumSizeHint().width()),
+                     super().minimumSizeHint().height())
+
+    def paintEvent(self, e):
+        text = self.text()
+        if not text:
+            return
+        cr = self.contentsRect()
+        fm = self.fontMetrics()
+        if fm.horizontalAdvance(text) <= cr.width():
+            super().paintEvent(e)
+            return
+        elided = fm.elidedText(text.rstrip(), Qt.TextElideMode.ElideRight, cr.width())
+        p = QPainter(self)
+        self.style().drawItemText(p, cr, int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter),
+                                  self.palette(), self.isEnabled(), elided, QPalette.ColorRole.WindowText)
+
+
 class StatusBar(QStatusBar):
     """A status bar whose messages don't hide the widgets on its left. QStatusBar hides its
     normal widgets while showing a message; here messages go in a label of their own, to
@@ -40,8 +69,7 @@ class StatusBar(QStatusBar):
         self.setStyleSheet("QStatusBar { background: #000000; color: #e8eef2; }"
                            "QStatusBar::item { border: none; }"
                            "QStatusBar QLabel { color: #e8eef2; }")
-        self._msg = QLabel()
-        self._msg.setMinimumWidth(1)          # long messages are cut, never widen the window
+        self._msg = StatusLabel()          # long messages are cut, never widen the window
         self._clear = QTimer(self, singleShot=True, timeout=self.clearMessage)
 
     def add_message_area(self):
@@ -281,16 +309,16 @@ class MainWindow(QMainWindow):
     def _build_statusbar(self):
         sb = StatusBar()
         self.setStatusBar(sb)
-        self.wsjtx_label = QLabel()             # far left: squares heard and bands
+        self.wsjtx_label = StatusLabel()            # far left: squares heard and bands
         sb.addWidget(self.wsjtx_label)
-        self.aurora_label = QLabel()            # which aurora forecast is on the map
+        self.aurora_label = QLabel()                # which aurora forecast is on the map
         sb.addWidget(self.aurora_label)
-        self.tropo_label = QLabel()             # which tropo forecast is on the map
+        self.tropo_label = QLabel()                 # which tropo forecast is on the map
         sb.addWidget(self.tropo_label)
         sb.add_message_area()
-        self.hover_label = QLabel()
+        self.hover_label = StatusLabel()
         sb.addPermanentWidget(self.hover_label)
-        self.conn_label = QLabel()
+        self.conn_label = StatusLabel()
         sb.addPermanentWidget(self.conn_label)
         self._on_connected_changed(False)
 

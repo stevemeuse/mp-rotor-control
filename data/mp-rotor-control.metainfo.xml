@@ -20,6 +20,13 @@
   <launchable type="desktop-id">mp-rotor-control.desktop</launchable>
   <categories><category>HamRadio</category></categories>
   <releases>
+    <release version="1.7.4" date="2026-12-12">
+      <description>
+        <ul>
+          <li>Fixed the window resizing itself shortly after being made narrower. Long status-bar text (the hover read-out, the WSJT-X band list, the connection details) could make the window's minimum width larger than its size, and Qt then widened the window. Those labels now shorten their text with an ellipsis instead.</li>
+        </ul>
+      </description>
+    </release>
     <release version="1.7.3" date="2026-12-12">
       <description>
         <ul>

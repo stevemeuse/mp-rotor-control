@@ -1,3 +1,13 @@
+mp-rotor-control (1.7.4) unstable; urgency=medium
+
+  * Fixed the window resizing itself shortly after being made narrower. Long
+    status-bar text (the hover read-out, the WSJT-X band list, the connection
+    details) could make the window's minimum width larger than its size, and
+    Qt then widened the window. Those labels now shorten their text with an
+    ellipsis instead.
+
+ -- Steve Meuse (N1JFU) <stevemeuse@users.noreply.github.com>  Sat, 12 Dec 2026 14:05:47 -0500
+
 mp-rotor-control (1.7.3) unstable; urgency=medium
 
   * Tropo: View > Tropo shades where VHF/UHF signals are likely to travel
