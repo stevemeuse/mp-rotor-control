@@ -237,6 +237,41 @@ Aurora matters on the air: it absorbs HF signals on polar paths (so a path that 
 oval may do better than the short path straight through it), and on 6 m and 2 m it allows
 aurora scatter, worked by beaming north toward the oval.
 
+### Tropo (VHF/UHF ducting forecast)
+
+**View ▸ Tropo** shades where the lower atmosphere is likely to carry VHF and UHF signals
+further than usual: tropospheric enhancement and ducting. MP Rotor Control works this out
+itself from NOAA's GFS weather model, for the whole world at half-degree spacing:
+
+* **Nothing drawn:** a normal atmosphere.
+* **Soft yellow:** super-refraction, an enhancement or "lift". Signals bend back towards
+  the ground more than usual, so paths run longer than normal.
+* **Orange, then magenta:** ducting. Signals can be trapped and carried 1000 km or more.
+  The stronger the duct, the more magenta.
+
+How it's worked out: radio signals bend toward air with a higher radio refractivity,
+which depends on pressure, temperature and humidity. Normally it falls about 40 units per
+kilometre of height. Warm, dry air sitting on cool, moist air makes it fall much faster,
+and from 157 units per km a duct forms. From the model's temperature, humidity and
+height at 2 m and at pressure levels up to about 3 km, MP Rotor Control finds the
+steepest fall at each point and shades by that.
+
+* The status bar, at the left, shows which forecast is on the map (e.g. `Tropo: 18:00Z`,
+  in UTC). Hover it for the model run it came from.
+* Hovering over the map adds the conditions under the cursor to the status bar, e.g.
+  `tropo ducting (−180 N/km)`.
+* GFS runs every six hours and forecasts in three-hour steps. MP Rotor Control shows the
+  step nearest the present time and downloads a new one, about 8 MB, from
+  `nomads.ncep.noaa.gov` when the next step or a newer run is due: every few hours.
+  Nothing is downloaded while it's off. If a download fails, the label turns red and the
+  last forecast stays on the map; it retries every 10 minutes.
+
+It's a guide, not a promise. The model's levels are a few hundred metres apart, so thin
+ducts are smoothed away or missed. In particular, the shallow ducts that form right on
+the sea surface don't show, and the sharp inversions of a calm, clear night over land
+are often understated. Look for broad areas of orange along your bearing, such as along a coast or over the
+sea. Fronts and high pressure that sit still for days are classic tropo weather.
+
 ### Moon (EME)
 
 **View ▸ Moon** adds the moon to every map:

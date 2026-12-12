@@ -262,7 +262,7 @@ class RegionView(BaseMapView):
 
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         self.paint_night(p)                  # per pixel, so it wraps by itself: once
-        self.paint_aurora(p)                 # likewise
+        self.paint_overlays(p)               # likewise (tropo, aurora)
         for self._shift in self._copies():  # everything else once per copy of the world
             self.paint_sky(p)
             if self.has_location:

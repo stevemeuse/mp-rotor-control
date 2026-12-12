@@ -1,3 +1,18 @@
+mp-rotor-control (1.7.3) unstable; urgency=medium
+
+  * Tropo: View > Tropo shades where VHF/UHF signals are likely to travel
+    further than usual (super-refraction in yellow, ducting in orange to
+    magenta), worked out from NOAA's GFS weather model: the steepest fall in
+    radio refractivity over the lowest 3 km. It downloads the forecast step
+    nearest the present time (about 8 MB, every few hours) while on. The
+    status bar shows the forecast time, and hovering the map shows the
+    conditions under the cursor. The README explains how it works and its
+    limits.
+  * The status bar is now black, like the maps, with brighter red and green
+    text.
+
+ -- Steve Meuse (N1JFU) <stevemeuse@users.noreply.github.com>  Sat, 12 Dec 2026 12:57:09 -0500
+
 mp-rotor-control (1.7.2) unstable; urgency=medium
 
   * New A button beside Stop: automatic positioning. While it's on (green),

@@ -13,7 +13,7 @@ from PyQt6.QtGui import QAction, QActionGroup, QDesktopServices, QIcon, QKeySequ
 from PyQt6.QtWidgets import (QApplication, QDialog, QLabel, QMainWindow, QMessageBox, QStackedWidget,
                              QStatusBar, QTextBrowser, QVBoxLayout)
 
-from . import __author__, __url__, __version__, aurora, geo, hamlib, maps, wsjtx
+from . import __author__, __url__, __version__, aurora, geo, hamlib, maps, tropo, wsjtx
 from .mapview import WorldView
 from .controlpanel import ControlPanel
 from .regions import REGIONS
@@ -139,6 +139,10 @@ class MainWindow(QMainWindow):
         self.aurora.updated.connect(self._on_aurora)
         self.aurora.failed.connect(lambda _e: self._update_aurora_label())
         self._apply_aurora(self.settings.show_aurora)
+        self.tropo = tropo.TropoFeed(self)
+        self.tropo.updated.connect(self._on_tropo)
+        self.tropo.failed.connect(lambda _e: self._update_tropo_label())
+        self._apply_tropo(self.settings.show_tropo)
         for r in self.regions:
             r.set_show_grid(self.settings.show_grid)
             r.set_show_states(self.settings.show_states)
@@ -196,6 +200,7 @@ class MainWindow(QMainWindow):
         self._toggle_action(view, "Distance &rings (world view)", "show_rings", self.world.set_show_rings)
         self._toggle_action(view, "Gr&ey line (day / night)", "show_greyline", self._apply_greyline)
         self._toggle_action(view, "&Aurora (NOAA forecast)", "show_aurora", self._apply_aurora)
+        self._toggle_action(view, "&Tropo (VHF/UHF ducting forecast)", "show_tropo", self._apply_tropo)
         self._toggle_action(view, "S&un", "show_sun", lambda on: [v.set_show_sun(on) for v in self.views])
         self._toggle_action(view, "Moo&n (azimuth, Point at Moon, Track Moon)", "show_moon", self._apply_moon)
         pos_menu = view.addMenu("Controls &position")
@@ -280,6 +285,8 @@ class MainWindow(QMainWindow):
         sb.addWidget(self.wsjtx_label)
         self.aurora_label = QLabel()            # which aurora forecast is on the map
         sb.addWidget(self.aurora_label)
+        self.tropo_label = QLabel()             # which tropo forecast is on the map
+        sb.addWidget(self.tropo_label)
         sb.add_message_area()
         self.hover_label = QLabel()
         sb.addPermanentWidget(self.hover_label)
@@ -567,6 +574,48 @@ class MainWindow(QMainWindow):
             tip += f"\nThe last refresh failed ({err}); showing the previous forecast."
         lab.setToolTip(tip)
 
+    # -------------------------------------------------------------- tropo
+    def _apply_tropo(self, on: bool):
+        if on:
+            self.tropo.start()
+            m = self.tropo.latest
+        else:
+            self.tropo.stop()
+            m = None
+        for v in self.views:
+            v.set_tropo(m)
+        self._update_tropo_label()
+
+    def _on_tropo(self, m):
+        if self.settings.show_tropo:
+            for v in self.views:
+                v.set_tropo(m)
+        self._update_tropo_label()
+
+    def _update_tropo_label(self):
+        lab = self.tropo_label
+        if not self.settings.show_tropo:
+            lab.setText("")
+            return
+        m, err = self.tropo.latest, self.tropo.error
+        if m is None:
+            lab.setText("  Tropo: no data yet  " if err else "  Tropo: downloading…  ")
+            lab.setStyleSheet("color: #ff5d5d;" if err else "")
+            lab.setToolTip(f"Couldn't get the NOAA GFS forecast: {err}\nRetrying every 10 minutes."
+                           if err else "Downloading NOAA GFS model data (about 8 MB)")
+            return
+        lab.setText(f"  Tropo: {m.valid_hhmm()}  ")
+        lab.setStyleSheet("color: #ff5d5d;" if err else "")
+        tip = (f"Tropo forecast for {m.valid:%Y-%m-%d %H:%M}Z, worked out from NOAA's GFS model "
+               f"({m.run_text()}).\n"
+               f"Shaded where the air bends VHF/UHF signals more than usual: yellow enhanced "
+               f"(super-refraction), orange to magenta ducting.\n"
+               f"The model can't see thin ducts, such as those right on the sea surface: "
+               f"a guide, not a promise.\nUpdated as new forecast steps come out.")
+        if err:
+            tip += f"\nThe last update failed ({err}); showing the previous forecast."
+        lab.setToolTip(tip)
+
     def _apply_beamwidth(self):
         bw = min(180, max(5, int(self.settings.beamwidth_deg)))
         for v in self.views:
@@ -763,11 +812,13 @@ class MainWindow(QMainWindow):
         d = dist / geo.KM_PER_MILE if self.settings.units == "mi" else dist
         country = self.countries.lookup(lat, lon)
         au = (aurora.percent_at(self.aurora.latest, lat, lon) if self.settings.show_aurora else 0.0)
+        tr = (tropo.gradient_at(self.tropo.latest, lat, lon) if self.settings.show_tropo else tropo.NORMAL)
         self.hover_label.setText(
             f"{country + '  ·  ' if country else ''}{geo.latlon_to_grid(lat, lon)}  ·  "
             f"{abs(lat):.1f}°{'N' if lat >= 0 else 'S'} {abs(lon):.1f}°{'E' if lon >= 0 else 'W'}  ·  "
             f"bearing {bearing:.0f}°  ·  {d:,.0f} {self.settings.units}"
-            + (f"  ·  aurora {au:.0f}%" if au >= aurora.MIN_PERCENT else ""))
+            + (f"  ·  aurora {au:.0f}%" if au >= aurora.MIN_PERCENT else "")
+            + (f"  ·  tropo {tropo.describe(tr)} ({tr:.0f} N/km)" if tropo.describe(tr) else ""))
 
     def _on_connected_changed(self, ok: bool):
         self.act_connect.setText("Re&connect" if ok else "&Connect")
@@ -820,7 +871,8 @@ class MainWindow(QMainWindow):
             f"<p>Hamlib: {hamlib.hamlib_version()}</p>"
             "<p>License: GNU GPL v3 or later.<br>"
             "Map data: Natural Earth (public domain), NASA Blue Marble (public domain).<br>"
-            "Aurora forecast: NOAA Space Weather Prediction Center OVATION model (public domain).</p>")
+            "Aurora forecast: NOAA Space Weather Prediction Center OVATION model (public domain).<br>"
+            "Tropo forecast: worked out from the NOAA GFS weather model (public domain).</p>")
 
     # ------------------------------------------------------ session state
     @staticmethod
@@ -896,6 +948,7 @@ class MainWindow(QMainWindow):
     def closeEvent(self, e):
         self._save_session()
         self.aurora.stop()
+        self.tropo.stop()
         self.wsjtx.stop()
         self.rotor.stop()
         super().closeEvent(e)

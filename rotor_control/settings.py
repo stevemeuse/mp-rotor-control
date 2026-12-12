@@ -31,6 +31,7 @@ class Settings:
     show_greyline: bool = True        # day/night shading and grey line on every map
     show_sun: bool = True             # sun marker where it is overhead
     show_aurora: bool = False         # NOAA SWPC aurora forecast overlay (downloaded while on)
+    show_tropo: bool = False          # tropo forecast from NOAA GFS (downloaded while on)
     show_moon: bool = False           # moon marker, azimuth line, read-out and moon buttons
     moon_track_step_deg: int = 0      # Track Moon re-aims after this much drift; 0 = beamwidth / 4
     beamwidth_deg: int = 30           # antenna beamwidth (total, degrees) drawn around the heading

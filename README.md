@@ -46,6 +46,7 @@ It can also highlight the map based on WSJT/JTDX UDP broadcast packets:
 - **Live rotor heading** with the antenna's beamwidth drawn around it
 - **Grey line:** day/night shading with the sunrise/sunset line and the sun's position
 - **Aurora:** NOAA's live aurora forecast shaded on the map
+- **Tropo:** VHF/UHF enhancement and ducting forecast, worked out from NOAA's GFS weather model
 - **Moon (EME):** azimuth, elevation and moonrise time; **Point at Moon** and
   **Track Moon**, which follows the moon until it sets
 - **WSJT-X / JTDX / MSHV integration:** highlights the grid squares you're hearing, with
@@ -59,6 +60,73 @@ It can also highlight the map based on WSJT/JTDX UDP broadcast packets:
 - On-map controls you can place in any corner, zoom and pan, and keyboard shortcuts
   throughout
 - Native **.deb** and **.rpm** packages, Qt 6 on X11 and Wayland
+
+## Tropo forecast layer
+
+**View ▸ Tropo** shades the map where the lower atmosphere is likely to carry VHF and UHF
+signals further than usual. It's meant for 6 m, 2 m, 70 cm and up, where "tropo"
+openings come from the weather rather than the ionosphere.
+
+### How it works
+
+Radio waves bend toward air with a higher *radio refractivity* (N). N depends on
+pressure, temperature and especially humidity, and it normally falls by about 40 N units
+per kilometre of height. That gentle fall is why VHF already reaches a little past the
+optical horizon. When warm, dry air sits on top of cool, moist air (a *temperature
+inversion*), N falls much faster, and signals bend back toward the ground:
+
+| Fall in N per km | Name | Shading | On the air |
+|---|---|---|---|
+| less than 79 | Normal | none | Normal range |
+| 79 to 157 | Super-refraction | soft yellow | An enhancement or "lift": longer paths than usual |
+| 157 or more | Ducting | orange, deepening to magenta | Signals can be trapped and carried 1000 km or more |
+
+MP Rotor Control works this out itself, with no third-party tropo service in between:
+
+1. **Download the weather forecast.** NOAA's GFS weather model runs every six hours and
+   forecasts in three-hour steps. MP Rotor Control downloads the step nearest the present
+   time from NOAA's NOMADS server (`nomads.ncep.noaa.gov`): temperature, humidity, pressure
+   and height at 2 m above the ground and at nine pressure levels from 1000 to 700 hPa, the
+   lowest 3 km or so. That's about 8 MB for the whole world at half-degree spacing.
+2. **Compute refractivity** at every level of every grid point with the standard ITU-R
+   P.453 formula: N = 77.6 / T × (P + 4810 e / T), where T is the temperature in kelvin,
+   P is the pressure and e is the water-vapour pressure (both in hPa).
+3. **Find the steepest fall in N** between neighbouring levels above the ground at each
+   point, and shade by it. Levels the model places underground (over high terrain) or
+   within 100 m of the ground are skipped.
+
+It checks every half hour and downloads only when a new forecast step or a newer model
+run is due: every few hours. If the newest run isn't published yet, it uses the one
+before. Nothing is downloaded while the layer is off. The status bar shows the forecast's
+valid time (e.g. `Tropo: 18:00Z`), and hovering the map shows the value under the cursor
+(e.g. `tropo ducting (−180 N/km)`).
+
+NOAA sends the data as GRIB2. MP Rotor Control reads it with its own small decoder
+(`rotor_control/grib.py`), so it needs no extra libraries. The decoder was checked
+against ECMWF's ecCodes library.
+
+### Caveats
+
+- **It's a forecast from a model, not an observation.** It shows where conditions favour
+  tropo, not that a given path is open. A model forecast can also put a front or an
+  inversion in the wrong place, or have its timing off by a few hours.
+- **Coarse vertical detail.** The model's levels are a few hundred metres apart, so thin
+  layers are smoothed out. The real gradient in a sharp inversion is usually steeper than
+  shown, and a duct may appear only as "enhanced".
+- **Evaporation ducts aren't shown.** The shallow ducts that form within a few tens of
+  metres of the sea surface are common, and important on the microwave bands, but they
+  are far below what the model can resolve.
+- **Night-time inversions over land are understated.** On calm, clear nights the ground
+  cools and forms a strong inversion close to the surface. These are often thinner than
+  the lowest model layer.
+- **Half-degree grid.** Each grid cell is about 55 km across. Small features, such as a
+  sea breeze along a coast or a valley inversion, won't show.
+- **It doesn't account for terrain along the path** or for your antenna height. Those
+  still decide whether you can get into a duct.
+
+Read the map for the broad picture: a large area of orange or magenta lying along your
+bearing, especially over the sea or along a coast, or under a slow-moving high-pressure
+system, is the classic set-up for a tropo opening.
 
 ## Todo
 
@@ -124,6 +192,9 @@ License: GPL-3.0-or-later (required by PyQt6). Map data: public domain (see `map
 | `rotor_control/serialports.py` | Serial device enumeration |
 | `rotor_control/maps.py` | Map file discovery and loading (GeoJSON + equirectangular images) |
 | `rotor_control/wsjtx.py` | WSJT-X UDP listener and decoder, heard-square tracking |
+| `rotor_control/aurora.py` | NOAA SWPC aurora forecast download and shading |
+| `rotor_control/tropo.py` | Tropo forecast: GFS download, refractivity, shading |
+| `rotor_control/grib.py` | Minimal GRIB2 decoder for the GFS data |
 | `maps/` | Bundled maps (Natural Earth, NASA Blue Marble; public domain) |
 | `docs/USER_GUIDE.md` | User guide (shown under Help ▸ User guide) |
 | `debian/`, `mp-rotor-control.spec`, `Makefile` | Packaging |

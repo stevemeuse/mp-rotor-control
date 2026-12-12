@@ -1,5 +1,5 @@
 Name:           mp-rotor-control
-Version:        1.7.2
+Version:        1.7.3
 Release:        1%{?dist}
 Summary:        Antenna rotor control on a great-circle world map
 License:        GPL-3.0-or-later AND LicenseRef-Public-Domain
@@ -52,6 +52,10 @@ make install DESTDIR=%{buildroot} PREFIX=%{_prefix} PYTHON=%{__python3}
 %{_mandir}/man1/%{name}.1*
 
 %changelog
+* Sat Dec 12 2026 Steve Meuse (N1JFU) <stevemeuse@users.noreply.github.com> - 1.7.3-1
+- Tropo: View > Tropo shades where VHF/UHF signals are likely to travel further than usual (super-refraction in yellow, ducting in orange to magenta), worked out from NOAA's GFS weather model: the steepest fall in radio refractivity over the lowest 3 km. It downloads the forecast step nearest the present time (about 8 MB, every few hours) while on. The status bar shows the forecast time, and hovering the map shows the conditions under the cursor. The README explains how it works and its limits.
+- The status bar is now black, like the maps, with brighter red and green text.
+
 * Fri Dec 11 2026 Steve Meuse (N1JFU) <stevemeuse@users.noreply.github.com> - 1.7.2-1
 - New A button beside Stop: automatic positioning. While it's on (green), the antenna turns to each station you select in WSJT-X or JTDX (double-click a decode), using the DX Grid they broadcast. Shortcut Ctrl+Shift+A.
 - New P button beside Stop parks the antenna at the new Parking direction setting (Setup). Shortcut Ctrl+P.

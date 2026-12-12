@@ -20,6 +20,14 @@
   <launchable type="desktop-id">mp-rotor-control.desktop</launchable>
   <categories><category>HamRadio</category></categories>
   <releases>
+    <release version="1.7.3" date="2026-12-12">
+      <description>
+        <ul>
+          <li>Tropo: View > Tropo shades where VHF/UHF signals are likely to travel further than usual (super-refraction in yellow, ducting in orange to magenta), worked out from NOAA's GFS weather model: the steepest fall in radio refractivity over the lowest 3 km. It downloads the forecast step nearest the present time (about 8 MB, every few hours) while on. The status bar shows the forecast time, and hovering the map shows the conditions under the cursor. The README explains how it works and its limits.</li>
+          <li>The status bar is now black, like the maps, with brighter red and green text.</li>
+        </ul>
+      </description>
+    </release>
     <release version="1.7.2" date="2026-12-11">
       <description>
         <ul>

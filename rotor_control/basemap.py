@@ -15,7 +15,7 @@ from PyQt6.QtGui import (QAction, QColor, QFont, QFontMetrics, QIcon, QImage, QP
                          QPen, QPixmap, QPolygonF)
 from PyQt6.QtWidgets import QAbstractButton, QMenu, QToolButton, QToolTip, QVBoxLayout, QWidget
 
-from . import aurora, geo
+from . import aurora, geo, tropo
 
 ROTOR_COLOR = QColor("#ff9f1c")
 TARGET_COLOR = QColor("#3ad6ff")
@@ -369,8 +369,8 @@ class BaseMapView(QWidget):
         self._night: QImage | None = None
         self._night_key = None
         self.aurora: "aurora.AuroraMap | None" = None   # set while View ▸ Aurora is on
-        self._aurora_img: QImage | None = None
-        self._aurora_key = None
+        self.tropo: "tropo.TropoMap | None" = None      # set while View ▸ Tropo is on
+        self._overlay_cache: dict[str, tuple] = {}       # name -> (key, QImage | None)
 
         self.zoom_control = ZoomControl(self)
         self.preset_panel = PresetPanel(self)
@@ -407,6 +407,10 @@ class BaseMapView(QWidget):
 
     def set_aurora(self, m: "aurora.AuroraMap | None"):
         self.aurora = m
+        self.update()
+
+    def set_tropo(self, m: "tropo.TropoMap | None"):
+        self.tropo = m
         self.update()
 
     def set_show_sun(self, on: bool):
@@ -608,7 +612,7 @@ class BaseMapView(QWidget):
         if clip is not None:
             p.setClipPath(clip)
         self.paint_night(p)
-        self.paint_aurora(p)
+        self.paint_overlays(p)
         self.paint_sky(p)
         p.restore()
 
@@ -708,30 +712,36 @@ class BaseMapView(QWidget):
             lines.append(QPolygonF(cur))
         return lines
 
-    def paint_aurora(self, p: QPainter):
-        """The aurora forecast, shaded per pixel (so it wraps by itself)."""
-        if self.aurora is None or not self.has_location:
+    def paint_overlays(self, p: QPainter):
+        """The tropo and aurora forecasts (whichever are on), shaded per pixel (so they wrap
+        by themselves). Tropo goes underneath: it covers more of the map."""
+        self._paint_field(p, "tropo", self.tropo, tropo.sample, tropo.colours)
+        self._paint_field(p, "aurora", self.aurora, aurora.sample, aurora.colours)
+
+    def _paint_field(self, p: QPainter, name: str, data, sample, colours):
+        if data is None or not self.has_location:
             return
-        key = (self.width(), self.height(), self.projection_key(), id(self.aurora))
-        if key != self._aurora_key:
-            self._aurora_img = self._render_aurora()
-            self._aurora_key = key
-        if self._aurora_img is not None:
+        key = (self.width(), self.height(), self.projection_key(), id(data))
+        cached = self._overlay_cache.get(name)
+        if cached is None or cached[0] != key:
+            cached = (key, self._render_field(data, sample, colours))
+            self._overlay_cache[name] = cached
+        img = cached[1]
+        if img is not None:
             st = GREYLINE_STEP
             p.save()
             p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
-            p.drawImage(QRectF(-st / 2, -st / 2, self._aurora_img.width() * st, self._aurora_img.height() * st),
-                        self._aurora_img)
+            p.drawImage(QRectF(-st / 2, -st / 2, img.width() * st, img.height() * st), img)
             p.restore()
 
-    def _render_aurora(self) -> QImage | None:
+    def _render_field(self, data, sample, colours) -> QImage | None:
         st = GREYLINE_STEP
         nx, ny = self.width() // st + 2, self.height() // st + 2
         if nx < 2 or ny < 2:
             return None
         px, py = np.meshgrid(np.arange(nx, dtype=np.float64) * st, np.arange(ny, dtype=np.float64) * st)
         lat, lon, valid = self.screen_grid_latlon(px, py)
-        a, r, g, b = aurora.colours(aurora.sample(self.aurora, lat, lon))
+        a, r, g, b = colours(sample(data, lat, lon))
         a[~valid] = r[~valid] = g[~valid] = b[~valid] = 0
         argb = np.ascontiguousarray((a << 24) | (r << 16) | (g << 8) | b)
         return QImage(argb.tobytes(), nx, ny, nx * 4, QImage.Format.Format_ARGB32_Premultiplied).copy()
