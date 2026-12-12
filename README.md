@@ -61,6 +61,62 @@ It can also highlight the map based on WSJT/JTDX UDP broadcast packets:
   throughout
 - Native **.deb** and **.rpm** packages, Qt 6 on X11 and Wayland
 
+## Aurora layer
+
+**View ▸ Aurora** shades the map where aurora is likely in the next hour or so. It's
+useful on both HF and VHF:
+
+- **HF:** the aurora absorbs and scatters HF signals on paths that cross it. When the
+  oval is bright, polar paths fade or go dead, and a path that skirts the oval can beat
+  the short path straight through it.
+- **6 m and 2 m:** a strong aurora reflects VHF signals. To work *aurora scatter*
+  ("Au"), you beam roughly north toward the oval, not toward the other station. Signals
+  have a distinctive buzzy, raspy tone.
+
+### How it works
+
+The data comes from NOAA's Space Weather Prediction Center (SWPC). Their **OVATION**
+model uses the solar wind measured by spacecraft about 1.5 million km upstream of Earth
+(at the L1 point) to forecast the auroral oval. The solar wind takes roughly 30 to 90
+minutes to travel from there to Earth, which gives the forecast its lead time. SWPC
+publishes the result as one file
+(`services.swpc.noaa.gov/json/ovation_aurora_latest.json`, about 1 MB). For every whole
+degree of latitude and longitude, it gives the chance, in percent, of aurora being seen
+overhead.
+
+MP Rotor Control downloads it when you turn the layer on and every 10 minutes after. It
+interpolates smoothly between the one-degree points and shades the map:
+
+| Chance of aurora | Shading |
+|---|---|
+| under 3% | nothing |
+| a few percent | faint green, fading in |
+| about 50% | yellow |
+| 90% or more | red |
+
+The status bar shows the forecast's time (e.g. `Aurora: 22:47Z`, in UTC; hover it for the
+observation time too). Hovering the map adds the chance at the cursor (e.g.
+`aurora 18%`). If a download fails, the label turns red and the last forecast stays on
+the map; it retries every 2 minutes. Nothing is downloaded while the layer is off.
+
+### Caveats
+
+- **It forecasts visible aurora, not radio conditions.** The chance of a visible display
+  is a good guide to where HF absorption and VHF aurora scatter happen, but not an exact
+  one. The radio aurora often reaches a little further toward the equator than the visible oval and can be
+  worked when little is seen.
+- **Short lead time.** The forecast reaches only as far ahead as the solar wind already
+  measured at L1, about an hour. It can't warn of a storm whose solar wind hasn't arrived
+  there yet; for that, see SWPC's geomagnetic storm watches and Kp forecasts.
+- **It's a model of the oval.** Real aurora is patchier and changes by the minute. The
+  one-degree grid (roughly 110 km north–south) smooths out fine structure.
+- **Quiet times look faint.** When activity is low, the oval is narrow, the chances are
+  small and the shading is faint or near the poles only. That's expected: it gets
+  brighter, wider and moves toward the equator as activity rises.
+- **Daylight is ignored.** OVATION gives the chance of aurora as if it were dark, so the
+  oval is shaded on the sunlit side too. That's useful on the air: the aurora affects
+  signals there even though no one could see it.
+
 ## Tropo forecast layer
 
 **View ▸ Tropo** shades the map where the lower atmosphere is likely to carry VHF and UHF
