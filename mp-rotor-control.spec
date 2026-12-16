@@ -1,5 +1,5 @@
 Name:           mp-rotor-control
-Version:        1.7.7
+Version:        1.7.8
 Release:        1%{?dist}
 Summary:        Antenna rotor control on a great-circle world map
 License:        GPL-3.0-or-later AND LicenseRef-Public-Domain
@@ -54,6 +54,9 @@ make install DESTDIR=%{buildroot} PREFIX=%{_prefix} PYTHON=%{__python3}
 %{_mandir}/man1/%{name}.1*
 
 %changelog
+* Wed Dec 16 2026 Steve Meuse (N1JFU) <stevemeuse@users.noreply.github.com> - 1.7.8-1
+- View > QRZ.com details window: with QRZ.com set up, each callsign lookup shows everything QRZ returned in a second window in the maps' dark style: the operator's photo, name, address, links to the QRZ page, email and website, bearing and distance, zones, licence, QSL (LoTW, eQSL, paper) and more.
+
 * Wed Dec 16 2026 Steve Meuse (N1JFU) <stevemeuse@users.noreply.github.com> - 1.7.7-1
 - Callsign lookup: a new Call box on every map and in the compact view turns the antenna to a station's grid square. Sources, set up in Setup > Callsign lookup and tried in order: QRZ.com (grids need an XML subscription), HamQTH (free account), Callook.info (US, no account), a CALL3.TXT file, and as a last resort the middle of the callsign's country from cty.dat. Passwords are kept in the system keyring (python3-keyring), or asked for once per session. Automatic positioning now looks up stations WSJT-X selects without a grid.
 

@@ -45,6 +45,8 @@ It can also highlight the map based on WSJT/JTDX UDP broadcast packets:
 - **Bearing, grid-square and callsign entry**, plus up to 8 **preset headings** (Alt+1 … Alt+8)
 - **Callsign lookup:** QRZ.com (XML subscription), HamQTH, Callook.info (US), CALL3.TXT, or
   at least the country from cty.dat, with passwords kept in the system keyring
+- **QRZ.com details window:** photo, name, address, zones, QSL info and every other field
+  QRZ returns for the station you looked up
 - **Live rotor heading** with the antenna's beamwidth drawn around it
 - **Grey line:** day/night shading with the sunrise/sunset line and the sun's position
 - **Aurora:** NOAA's live aurora forecast shaded on the map
@@ -253,6 +255,7 @@ License: GPL-3.0-or-later (required by PyQt6). Map data: public domain (see `map
 | `rotor_control/compactview.py` | Compact view: compass rose, preset grid and buttons, no map |
 | `rotor_control/callsign.py` | Callsign lookup: QRZ.com, HamQTH, Callook.info, CALL3.TXT, cty.dat |
 | `rotor_control/credentials.py` | Lookup passwords in the system keyring (or for the session) |
+| `rotor_control/qrzwindow.py` | QRZ.com details window (photo and every field) |
 | `rotor_control/regions.py` | Region list (add one here to get a new View menu entry) |
 | `rotor_control/geo.py` | Maidenhead, great-circle bearing/distance, projection maths |
 | `rotor_control/hamlib.py` | Rotor model list, managed `rotctld`, async TCP client |

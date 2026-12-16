@@ -57,6 +57,8 @@ class Settings:
     use_callook: bool = True          # Callook.info for US callsigns (no account)
     call3_file: str = ""              # a CALL3.TXT to search; "" = not used
     use_cty: bool = True              # last resort: the middle of the callsign's country
+    show_qrz_window: bool = False     # View ▸ QRZ.com details window (needs qrz_user)
+    qrz_window_geometry: str = ""     # base64 saveGeometry() of that window
 
     @property
     def preset_slots(self) -> list[tuple[str, float]]:

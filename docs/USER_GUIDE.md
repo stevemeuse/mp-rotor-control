@@ -121,6 +121,25 @@ background. **Update now** in Setup fetches it at once.
 With **A** (automatic positioning) on, a station selected in WSJT-X or JTDX without a grid
 square is looked up the same way.
 
+### QRZ.com details window
+
+With QRZ.com set up, **View ▸ QRZ.com details window** opens a second window in the same
+dark style. After each callsign lookup it shows everything QRZ.com returned:
+
+* the operator's **photo**, the callsign, name and nickname, and the address
+* links to the station's **QRZ.com page**, its email address and its website
+* the grid square, **bearing** (and long path) and **distance** from you, and the
+  coordinates with where QRZ got them (set by the operator, from the address, …)
+* county, DXCC entity, CQ and ITU zones, IOTA, licence class and dates, previous call
+  and aliases, QSL manager, **LoTW / eQSL / paper QSL**, time zone, and more. Only the
+  fields QRZ has are shown.
+
+It is one window, updated by each lookup, and it doesn't take the keyboard focus from the
+main window. Close it, or untick the option, to turn it off. Its size and position are
+remembered. Without a QRZ.com XML subscription, QRZ gives only the name and country, and
+the window says so. The option is greyed out until a QRZ.com username is set in
+**Main ▸ Setup… ▸ Callsign lookup**.
+
 ## Preset headings
 
 Up to eight preset buttons can sit in the lower-right corner of every map, e.g.

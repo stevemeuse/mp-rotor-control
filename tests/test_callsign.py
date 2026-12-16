@@ -108,6 +108,15 @@ class ParserTests(unittest.TestCase):
         self.assertIsNone(cs.parse_callook(b'{"status": "INVALID"}'))
 
 
+class QrzRecordTests(unittest.TestCase):
+    def test_record_has_every_field_and_the_subscription(self):
+        rec = cs.qrz_record(QRZ_SUBSCRIBER)
+        self.assertEqual((rec["call"], rec["grid"], rec["addr2"]), ("AA7BQ", "DM32af", "PHOENIX"))
+        self.assertEqual(rec["_subexp"], "")
+        self.assertEqual(cs.qrz_record(QRZ_NON_SUBSCRIBER)["_subexp"], "non-subscriber")
+        self.assertIsNone(cs.qrz_record(QRZ_ERROR))
+
+
 class FileTests(unittest.TestCase):
     def test_call3(self):
         db = cs.Call3("// comment\n2E0APZ,IO91,,,\nBADLINE\nW1AW,FN31PR,EME,,\nX1X,ZZ99,,,\n")

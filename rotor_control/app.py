@@ -18,6 +18,7 @@ from PyQt6.QtWidgets import (QApplication, QDialog, QInputDialog, QLabel, QLineE
 from . import __author__, __url__, __version__, aurora, callsign, credentials, geo, hamlib, maps, tropo, wsjtx
 from .mapview import WorldView
 from .compactview import CompactView
+from .qrzwindow import QrzWindow
 from .controlpanel import ControlPanel
 from .regions import REGIONS
 from .regionview import RegionView
@@ -155,6 +156,12 @@ class MainWindow(QMainWindow):
         self.callsigns = callsign.CallsignLookup(self._password_for, self)
         self.callsigns.finished.connect(self._on_call_found)
         self.callsigns.loginFailed.connect(self._on_lookup_login_failed)
+        self.callsigns.qrzRecord.connect(self._on_qrz_record)
+        self.qrz_window = QrzWindow(self)
+        self.qrz_window.closed.connect(lambda: self.act_qrz_window.setChecked(False))
+        self._qrz_last: tuple[dict | None, str, str] | None = None   # (record, error, call)
+        self._qrz_seen = False          # the current lookup got an answer from QRZ.com
+        self._qrz_geometry_restored = False
         self._call_rid = 0              # the lookup whose answer we're waiting for
         self._call_via = ""             # who asked for it, e.g. "via WSJT-X"
         self._apply_lookup_sources()
@@ -197,6 +204,8 @@ class MainWindow(QMainWindow):
         self._apply_wsjtx()
 
         self._restore_session()
+        if self._qrz_window_on():
+            QTimer.singleShot(0, lambda: self._apply_qrz_window(True))   # after the main window
 
         if not self.settings.grid:
             QTimer.singleShot(300, self.open_setup)
@@ -254,6 +263,9 @@ class MainWindow(QMainWindow):
         self._toggle_action(view, "&Tropo (VHF/UHF ducting forecast)", "show_tropo", self._apply_tropo)
         self._toggle_action(view, "S&un", "show_sun", lambda on: [v.set_show_sun(on) for v in self.views])
         self._toggle_action(view, "Moo&n (azimuth, Point at Moon, Track Moon)", "show_moon", self._apply_moon)
+        self.act_qrz_window = self._toggle_action(view, "&QRZ.com details window (callsign lookups)",
+                                                  "show_qrz_window", self._apply_qrz_window)
+        self._update_qrz_action()
         pos_menu = view.addMenu("Controls &position")
         self.position_group = QActionGroup(self)
         for key, text in CONTROL_POSITIONS:
@@ -511,6 +523,9 @@ class MainWindow(QMainWindow):
         self._apply_presets()
         self._apply_wsjtx()
         self._apply_lookup_sources()
+        self._update_qrz_action()
+        if self._qrz_window_on() and not self.qrz_window.isVisible():
+            self._apply_qrz_window(True)
         for v in self.views:
             v.set_units(self.settings.units)
         self._apply_beamwidth()
@@ -924,12 +939,20 @@ class MainWindow(QMainWindow):
         self._set_call_error(False)
         self.call_box.setText(call)
         self._call_via = via
+        self._qrz_seen = False
+        if self._qrz_window_on():
+            self.qrz_window.show_lookup(call)
         self.statusBar().showMessage(f"Looking up {call}…", 15000)
         self._call_rid = self.callsigns.lookup(call)
 
     def _on_call_found(self, rid: int, info, notes: str):
         if rid != self._call_rid:
             return                                   # an older lookup, since replaced
+        if self._qrz_window_on() and not self._qrz_seen:
+            # QRZ.com never answered (network error, or not asked, e.g. for /MM)
+            why = "; ".join(n for n in notes.split("; ") if n.startswith("QRZ")) or notes
+            self._qrz_last = (None, why.removeprefix("QRZ.com: ") or "no answer", self.call_box.text())
+            self.qrz_window.show_record(*self._qrz_last)
         call = self.call_box.text()
         if info is None:
             self._set_call_error(True)
@@ -946,6 +969,42 @@ class MainWindow(QMainWindow):
                                f"{info.call}{name} (country only, via {info.source}){via}")
         else:
             self._aim_at_grid(info.grid, info.describe() + via)
+
+    # ------------------------------------------------- QRZ.com details window
+    def _qrz_window_on(self) -> bool:
+        return self.settings.show_qrz_window and bool(self.settings.qrz_user.strip())
+
+    def _update_qrz_action(self):
+        """The View option needs a QRZ.com username; without one it is greyed out (and off)."""
+        has = bool(self.settings.qrz_user.strip())
+        self.act_qrz_window.setEnabled(has)
+        self.act_qrz_window.setToolTip("" if has else "Set up QRZ.com in Main ▸ Setup… ▸ Callsign lookup first")
+        if not has:
+            self.qrz_window.hide()
+
+    def _apply_qrz_window(self, on: bool):
+        if not (on and self.settings.qrz_user.strip()):
+            self.qrz_window.hide()
+            return
+        if not self._qrz_geometry_restored:
+            self._qrz_geometry_restored = True
+            if self.settings.qrz_window_geometry:
+                saved = self.settings.qrz_window_geometry.encode("ascii")
+                self.qrz_window.restoreGeometry(QByteArray.fromBase64(saved))
+        if self._qrz_last is not None:
+            self._show_qrz(*self._qrz_last)
+        self.qrz_window.show()
+
+    def _show_qrz(self, rec, error: str, call: str):
+        self.qrz_window.show_record(rec, error, call, self._station(), self.settings.units)
+
+    def _on_qrz_record(self, rid: int, rec, error: str):
+        if rid != self._call_rid:
+            return
+        self._qrz_seen = True
+        self._qrz_last = (rec, error, self.call_box.text())
+        if self._qrz_window_on():
+            self._show_qrz(*self._qrz_last)
 
     def _password_for(self, service: str, user: str) -> str | None:
         """The password for a lookup service: from the keyring or this session, else ask."""
@@ -1116,6 +1175,8 @@ class MainWindow(QMainWindow):
         """Window, zoom, Long Path, Track Moon, the last target and the heard squares."""
         s = self.settings
         s.window_geometry = bytes(self.saveGeometry().toBase64()).decode("ascii")
+        if self._qrz_geometry_restored:
+            s.qrz_window_geometry = bytes(self.qrz_window.saveGeometry().toBase64()).decode("ascii")
         map_geo = self._map_geometry if self.compact_shown else self.saveGeometry()
         s.map_window_geometry = bytes(map_geo.toBase64()).decode("ascii") if map_geo is not None else ""
         s.view_state_json = json.dumps({k: v.view_state() for k, v in zip(self.view_keys, self.views)})

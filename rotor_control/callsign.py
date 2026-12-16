@@ -139,6 +139,18 @@ def parse_qrz(data: bytes) -> tuple[str, str, CallInfo | None]:
     return session.get("key", ""), session.get("error", ""), info
 
 
+def qrz_record(data: bytes) -> dict[str, str] | None:
+    """Every field of the Callsign section of a QRZ.com reply (lower-case tag -> text), with
+    the subscription state as "_subexp" ("non-subscriber" without one). None if no callsign."""
+    f = _xml_fields(data)
+    c = f.get("callsign")
+    if not c:
+        return None
+    rec = {k: v for k, v in c.items() if v}
+    rec["_subexp"] = f.get("session", {}).get("subexp", "")
+    return rec
+
+
 def parse_hamqth(data: bytes) -> tuple[str, str, CallInfo | None]:
     """A HamQTH reply -> (session id, error, info)."""
     f = _xml_fields(data)
@@ -316,6 +328,8 @@ class CallsignLookup(QObject):
     finished = pyqtSignal(int, object, str)
     #: "qrz" or "hamqth" refused the username or password
     loginFailed = pyqtSignal(str)
+    #: the QRZ.com step finished: request id, the full record (or None), an error ("" if none)
+    qrzRecord = pyqtSignal(int, object, str)
 
     def __init__(self, password: Callable[[str, str], str | None], parent=None):
         """password(service, user) gives the password for "qrz" / "hamqth", or None."""
@@ -467,6 +481,7 @@ class CallsignLookup(QObject):
         if not key:
             pw = self._password("qrz", user)
             if not pw:
+                self.qrzRecord.emit(job.rid, None, "no QRZ.com password")
                 self._step_done(job, None, "QRZ.com: no password")
                 return
 
@@ -474,6 +489,7 @@ class CallsignLookup(QObject):
                 k, err, _ = parse_qrz(data)
                 if not k:
                     self.loginFailed.emit("qrz")
+                    self.qrzRecord.emit(job.rid, None, err or "login failed")
                     self._step_done(job, None, f"QRZ.com: {err or 'login failed'}")
                     return
                 self._keys["qrz"] = k
@@ -488,6 +504,7 @@ class CallsignLookup(QObject):
                 self._keys.pop("qrz", None)
                 self._qrz(job)
                 return
+            self.qrzRecord.emit(job.rid, qrz_record(data), "" if info else (err or "not found"))
             if info is None:
                 self._step_done(job, None, "QRZ.com: " + (err or "not found"))
                 return
