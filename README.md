@@ -256,6 +256,7 @@ License: GPL-3.0-or-later (required by PyQt6). Map data: public domain (see `map
 | `rotor_control/callsign.py` | Callsign lookup: QRZ.com, HamQTH, Callook.info, CALL3.TXT, cty.dat |
 | `rotor_control/credentials.py` | Lookup passwords in the system keyring (or for the session) |
 | `rotor_control/qrzwindow.py` | QRZ.com details window (photo and every field) |
+| `rotor_control/x11.py` | Asks X11 window managers for a dark title bar |
 | `rotor_control/regions.py` | Region list (add one here to get a new View menu entry) |
 | `rotor_control/geo.py` | Maidenhead, great-circle bearing/distance, projection maths |
 | `rotor_control/hamlib.py` | Rotor model list, managed `rotctld`, async TCP client |

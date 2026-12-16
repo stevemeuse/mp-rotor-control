@@ -1,5 +1,5 @@
 Name:           mp-rotor-control
-Version:        1.8.6
+Version:        1.8.7
 Release:        1%{?dist}
 Summary:        Antenna rotor control on a great-circle world map
 License:        GPL-3.0-or-later AND LicenseRef-Public-Domain
@@ -54,6 +54,9 @@ make install DESTDIR=%{buildroot} PREFIX=%{_prefix} PYTHON=%{__python3}
 %{_mandir}/man1/%{name}.1*
 
 %changelog
+* Wed Dec 16 2026 Steve Meuse (N1JFU) <stevemeuse@users.noreply.github.com> - 1.8.7-1
+- Dark title bars: on X11 the main and QRZ.com windows ask the window manager for the dark variant of the theme (honoured by GNOME, Cinnamon and other Mutter-based desktops), leaving other windows as they are.
+
 * Wed Dec 16 2026 Steve Meuse (N1JFU) <stevemeuse@users.noreply.github.com> - 1.8.6-1
 - Release 1.8.6, bringing together 1.8.1 to 1.8.6:
 - The QRZ.com details window no longer opens empty: with the option on, it waits for the first callsign lookup (at start-up too), then opens with it.

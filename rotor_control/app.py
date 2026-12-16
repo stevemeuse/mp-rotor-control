@@ -20,6 +20,7 @@ from .mapview import WorldView
 from .basemap import BG_COLOR
 from .compactview import CompactView
 from .qrzwindow import QrzWindow
+from .x11 import request_dark_title_bar
 from .controlpanel import BearingEdit, ControlPanel
 from .regions import REGIONS
 from .regionview import RegionView
@@ -209,6 +210,9 @@ class MainWindow(QMainWindow):
         self._apply_wsjtx()
 
         self._restore_session()
+        # dark title bars on X11 (the window manager draws them; see x11.py)
+        request_dark_title_bar(self)
+        request_dark_title_bar(self.qrz_window)
         # the QRZ.com window, if on, waits for the first callsign lookup to open
 
         if not self.settings.grid:

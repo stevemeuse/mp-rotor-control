@@ -234,6 +234,11 @@ as if you had clicked the map. Typing a call and grid into WSJT-X, or pressing i
 
 ## Views
 
+On X11 desktops whose window manager supports it (GNOME, Cinnamon and others based on
+Mutter), the program's windows ask for the **dark variant** of your theme's title bar, to
+match the maps. Other windows keep your normal theme. Elsewhere the title bar is your
+desktop's usual one.
+
 Choose a view from the **View** menu:
 
 | View | Shortcut | What it is |

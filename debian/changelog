@@ -1,3 +1,11 @@
+mp-rotor-control (1.8.7) unstable; urgency=medium
+
+  * Dark title bars: on X11 the main and QRZ.com windows ask the window
+    manager for the dark variant of the theme (honoured by GNOME, Cinnamon
+    and other Mutter-based desktops), leaving other windows as they are.
+
+ -- Steve Meuse (N1JFU) <stevemeuse@users.noreply.github.com>  Wed, 16 Dec 2026 23:00:00 -0500
+
 mp-rotor-control (1.8.6) unstable; urgency=medium
 
   * The QRZ.com details window no longer opens empty: with the option on,
