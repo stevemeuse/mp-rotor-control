@@ -294,6 +294,10 @@ class PresetPanel(QWidget):
             b = PresetButton(label, heading, f"Alt+{slot}", self)
             b.clicked.connect(lambda _=False, lb=label, h=heading: self._view.presetChosen.emit(lb, h))
             self._lay.addWidget(b)
+            # show it now: Qt would show it only at the next event, and until then the layout
+            # leaves it out, so the map placed the panel by its old height and the new
+            # buttons hung off the bottom of the window
+            b.show()
             self.buttons.append(b)
         self._fit_widths()
 

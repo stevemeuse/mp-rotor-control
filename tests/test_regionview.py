@@ -87,6 +87,20 @@ class PresetPanelTests(unittest.TestCase):
         self.assertEqual(len(set(gaps)), 1, ys)              # presets evenly and tightly stacked
         self.assertEqual(gaps[0], pp.buttons[0].height() + 4)
 
+    def test_new_presets_on_a_shown_map_stay_inside_it(self):
+        # Setup > OK on the visible map: the panel must grow upward from the bottom corner.
+        # New buttons used to stay hidden until the next event, so the panel was placed by
+        # its old height and the presets hung off the bottom of the window.
+        v = RegionView(REGIONS[0])
+        v.resize(1000, 800)
+        v.show()
+        QApplication.processEvents()
+        v.set_presets([(1, "EU", 55.0), (2, "SA", 180.0), (3, "VK", 245.0)])
+        pp = v.preset_panel
+        self.assertTrue(all(b.isVisible() for b in pp.buttons))
+        self.assertEqual(pp.geometry().bottom() + 1, v.height() - 8)
+        v.hide()
+
 
 class WrapTests(unittest.TestCase):
     """Regional maps wrap east-west: no edge at ±180°, and panning can go on forever."""

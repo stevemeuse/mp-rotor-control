@@ -1,5 +1,5 @@
 Name:           mp-rotor-control
-Version:        1.7.4
+Version:        1.7.5
 Release:        1%{?dist}
 Summary:        Antenna rotor control on a great-circle world map
 License:        GPL-3.0-or-later AND LicenseRef-Public-Domain
@@ -52,6 +52,9 @@ make install DESTDIR=%{buildroot} PREFIX=%{_prefix} PYTHON=%{__python3}
 %{_mandir}/man1/%{name}.1*
 
 %changelog
+* Wed Dec 16 2026 Steve Meuse (N1JFU) <stevemeuse@users.noreply.github.com> - 1.7.5-1
+- Fixed preset buttons disappearing after Setup > OK. Only the Long Path button stayed on screen: the map placed the button panel before the new preset buttons had been shown, so the panel grew past the bottom of the window.
+
 * Sat Dec 12 2026 Steve Meuse (N1JFU) <stevemeuse@users.noreply.github.com> - 1.7.4-1
 - Fixed the window resizing itself shortly after being made narrower. Long status-bar text (the hover read-out, the WSJT-X band list, the connection details) could make the window's minimum width larger than its size, and Qt then widened the window. Those labels now shorten their text with an ellipsis instead.
 
