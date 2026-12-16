@@ -41,7 +41,7 @@ map" used by amateur radio operators. In this projection:
 | Reverse the antenna (long path) | **Long Path** button above the presets, or **Ctrl+L** (yellow while on) |
 | Point at the moon | **Point at Moon** button, or **Ctrl+M** (with **View ▸ Moon** on) |
 | Track the moon | **Track Moon** button, or **Ctrl+Shift+M** (silver while on) |
-| Turn to a typed bearing | Type it in the **Bearing** box and press Enter or **Turn**. Up/Down or the mouse wheel step it, Shift for 10° |
+| Turn to a typed bearing | Click the **Bearing** box (it empties, showing the old bearing in grey), type the new one and press Enter or **Turn**. Leave it empty and the old bearing comes back. Up/Down or the mouse wheel step it, Shift for 10° |
 | Turn to a grid square | Type it in the **Grid** box (e.g. `JN18eu`) and press Enter or **Turn**. `Ctrl+G` jumps to the box |
 | Turn to a callsign | Type it in the **Call** box (e.g. `W1AW`) and press Enter or **Turn**. `Ctrl+F` jumps to the box. See [Callsign lookup](#callsign-lookup) |
 | Turn to a preset | Click a preset button (lower-right of the map) or press **Alt+1** … **Alt+8** |

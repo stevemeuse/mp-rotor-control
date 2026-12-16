@@ -20,6 +20,13 @@
   <launchable type="desktop-id">mp-rotor-control.desktop</launchable>
   <categories><category>HamRadio</category></categories>
   <releases>
+    <release version="1.8.3" date="2026-12-16">
+      <description>
+        <ul>
+          <li>Clicking into the Bearing box (on the maps and in the compact view) now empties it, with the old bearing shown in grey, so a new one can be typed straight in. Left empty, the old bearing comes back.</li>
+        </ul>
+      </description>
+    </release>
     <release version="1.8.2" date="2026-12-16">
       <description>
         <ul>

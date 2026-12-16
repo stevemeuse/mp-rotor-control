@@ -1,5 +1,5 @@
 Name:           mp-rotor-control
-Version:        1.8.2
+Version:        1.8.3
 Release:        1%{?dist}
 Summary:        Antenna rotor control on a great-circle world map
 License:        GPL-3.0-or-later AND LicenseRef-Public-Domain
@@ -54,6 +54,9 @@ make install DESTDIR=%{buildroot} PREFIX=%{_prefix} PYTHON=%{__python3}
 %{_mandir}/man1/%{name}.1*
 
 %changelog
+* Wed Dec 16 2026 Steve Meuse (N1JFU) <stevemeuse@users.noreply.github.com> - 1.8.3-1
+- Clicking into the Bearing box (on the maps and in the compact view) now empties it, with the old bearing shown in grey, so a new one can be typed straight in. Left empty, the old bearing comes back.
+
 * Wed Dec 16 2026 Steve Meuse (N1JFU) <stevemeuse@users.noreply.github.com> - 1.8.2-1
 - The status bar now has the same dark background as the maps instead of black.
 

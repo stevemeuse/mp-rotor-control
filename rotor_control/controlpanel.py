@@ -80,6 +80,12 @@ class FieldBox(QWidget):
         return False
 
     def mousePressEvent(self, e):
+        if isinstance(self.editor, BearingEdit):
+            was = self.editor.hasFocus()
+            self.editor.setFocus(Qt.FocusReason.MouseFocusReason)
+            if was and self.editor._settled():
+                self.editor.start_fresh()
+            return
         self.editor.setFocus()
         self.editor.selectAll()
 
@@ -101,23 +107,63 @@ class FieldBox(QWidget):
 
 class BearingEdit(QLineEdit):
     """Whole degrees 0-359, shown as "55°" like the presets. Up/Down arrows and the mouse
-    wheel step it, wrapping round."""
+    wheel step it, wrapping round.
+
+    Clicking (or tabbing) into it empties it, for a fresh bearing to be typed, with the old
+    one shown greyed as a placeholder. Left empty, it is still the old bearing: value()
+    says so, and leaving the box (or Enter) puts it back."""
+
+    #: focus reasons that mean "the user came here to type": not a window regaining focus
+    _CLEAR_ON = (Qt.FocusReason.MouseFocusReason, Qt.FocusReason.TabFocusReason,
+                 Qt.FocusReason.BacktabFocusReason, Qt.FocusReason.ShortcutFocusReason)
 
     def __init__(self, parent=None):
         super().__init__("0°", parent)
         self.setValidator(QRegularExpressionValidator(
             QRegularExpression(r"^(3[0-5][0-9]|[12]?[0-9]{1,2})?°?$"), self))
         self.setMaxLength(4)
+        self._previous = 0                    # the bearing before the box was emptied
         self.editingFinished.connect(lambda: self.setValue(self.value()))
 
     def value(self) -> int:
+        if not self.text().strip():
+            return self._previous
         try:
             return int(self.text().rstrip("°")) % 360
         except ValueError:
-            return 0
+            return self._previous
+
+    def start_fresh(self):
+        """Empty the box for a new bearing, keeping the old one as the greyed placeholder."""
+        if self.text():
+            self._previous = self.value()
+            self.setPlaceholderText(f"{self._previous}°")
+            self.clear()
+
+    def _settled(self) -> bool:
+        """Showing a finished bearing ("270°"), not one being typed ("27")."""
+        return bool(self.text()) and self.text() == f"{self.value()}°"
+
+    def focusInEvent(self, e):
+        super().focusInEvent(e)
+        if e.reason() in self._CLEAR_ON:
+            self.start_fresh()
+
+    def mousePressEvent(self, e):
+        # already focused (e.g. after Enter): a click on a finished bearing starts afresh too,
+        # but a click while typing only moves the cursor
+        if self.hasFocus() and self._settled():
+            self.start_fresh()
+        super().mousePressEvent(e)
+
+    def focusOutEvent(self, e):
+        super().focusOutEvent(e)
+        if not self.text().strip():
+            self.setValue(self._previous)     # nothing typed: the old bearing again
 
     def setValue(self, v: float):
-        self.setText(f"{int(round(v)) % 360}°")
+        self._previous = int(round(v)) % 360
+        self.setText(f"{self._previous}°")
 
     def _step(self, n: int):
         self.setValue(self.value() + n)

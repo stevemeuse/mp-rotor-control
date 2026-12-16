@@ -20,7 +20,7 @@ from .mapview import WorldView
 from .basemap import BG_COLOR
 from .compactview import CompactView
 from .qrzwindow import QrzWindow
-from .controlpanel import ControlPanel
+from .controlpanel import BearingEdit, ControlPanel
 from .regions import REGIONS
 from .regionview import RegionView
 from .settings import Settings
@@ -394,8 +394,13 @@ class MainWindow(QMainWindow):
         for a, b in ((self.bearing_box, self.compact.bearing_box), (self.grid_box, self.compact.grid_box),
                      (self.call_box, self.compact.call_box)):
             b.setText(a.text())
-            a.textChanged.connect(lambda t, other=b: other.setText(t) if other.text() != t else None)
-            b.textChanged.connect(lambda t, other=a: other.setText(t) if other.text() != t else None)
+            # an empty Bearing box (just clicked into) still means its old bearing: don't
+            # copy the emptiness to the other box, which the window may read meanwhile
+            skip_empty = isinstance(a, BearingEdit)
+            a.textChanged.connect(lambda t, other=b, k=skip_empty:
+                                  other.setText(t) if other.text() != t and (t or not k) else None)
+            b.textChanged.connect(lambda t, other=a, k=skip_empty:
+                                  other.setText(t) if other.text() != t and (t or not k) else None)
         self.compact.auto.setChecked(self.controls.auto.isChecked())
         self.controls.auto.toggled.connect(self.compact.auto.setChecked)
 
