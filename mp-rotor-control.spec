@@ -55,7 +55,13 @@ make install DESTDIR=%{buildroot} PREFIX=%{_prefix} PYTHON=%{__python3}
 
 %changelog
 * Wed Dec 16 2026 Steve Meuse (N1JFU) <stevemeuse@users.noreply.github.com> - 1.8.6-1
+- Release 1.8.6, bringing together 1.8.1 to 1.8.6:
 - The QRZ.com details window no longer opens empty: with the option on, it waits for the first callsign lookup (at start-up too), then opens with it.
+- Compact view: the Call and Grid values are shown in light blue (the target colour); their labels stay grey.
+- Compact view: the heading read-out in the compass moves above the centre only when the needle would actually run through it, and comes back down only once the needle is well clear, so it no longer jumps about with a wobbling reading or during most turns.
+- Clicking into the Bearing box (on the maps and in the compact view) now empties it, with the old bearing shown in grey, so a new one can be typed straight in. Left empty, the old bearing comes back.
+- The status bar now has the same dark background as the maps instead of black.
+- Compact view: while Long Path is on, the compass keeps a faint yellow line on the original short-path direction, as the maps do.
 
 * Wed Dec 16 2026 Steve Meuse (N1JFU) <stevemeuse@users.noreply.github.com> - 1.8.5-1
 - Compact view: the Call and Grid values are shown in light blue (the target colour); their labels stay grey.
