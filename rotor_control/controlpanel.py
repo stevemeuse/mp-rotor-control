@@ -14,8 +14,9 @@ AUTO_COLOR = QColor("#3ddc84")
 
 ERROR_COLOR = QColor("#ff5d5d")
 
-_EDIT_STYLE = ("QLineEdit { background: transparent; border: none; padding: 0; color: %s;"
-               " selection-background-color: #2f6d8a; }" % TEXT_COLOR.name())
+def _edit_style(color: QColor) -> str:
+    return ("QLineEdit { background: transparent; border: none; padding: 0; color: %s;"
+            " selection-background-color: #2f6d8a; }" % color.name())
 
 
 def _big_font(base: QFont) -> QFont:
@@ -46,9 +47,10 @@ def call_box(parent=None) -> QLineEdit:
 
 
 class FieldBox(QWidget):
-    """A preset-style box holding a grey label and an editable bold value."""
+    """A preset-style box holding a grey label and an editable bold value, white unless
+    value_color says otherwise."""
 
-    def __init__(self, label: str, editor: QLineEdit, parent=None):
+    def __init__(self, label: str, editor: QLineEdit, parent=None, value_color: QColor | None = None):
         super().__init__(parent)
         self.editor = editor
         self.error = False
@@ -60,7 +62,7 @@ class FieldBox(QWidget):
         lay.addWidget(name)
         lay.addStretch(1)
         editor.setFont(_big_font(self.font()))
-        editor.setStyleSheet(_EDIT_STYLE)
+        editor.setStyleSheet(_edit_style(value_color or TEXT_COLOR))
         editor.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
         editor.setFrame(False)
         lay.addWidget(editor)

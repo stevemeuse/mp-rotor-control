@@ -1,5 +1,5 @@
 """MP Rotor Control - Hamlib antenna rotor control on a great-circle map."""
 
-__version__ = "1.8.4"
+__version__ = "1.8.5"
 __author__ = "Steve Meuse, N1JFU"
 __url__ = "https://github.com/stevemeuse/mp-rotor-control"
