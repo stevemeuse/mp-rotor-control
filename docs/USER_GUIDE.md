@@ -283,7 +283,8 @@ it returns to the size and position it had there.
 
 * **Compass (left):** the orange needle from the centre is the rotor heading, with the
   beamwidth shaded around it and the heading in figures. The dashed line is the target
-  (yellow on the long path). With **View ▸ Moon** on, a dot on the rim shows the moon's
+  (yellow on the long path). While **Long Path** is on, a faint yellow line stays on the
+  original short-path direction, as on the maps. With **View ▸ Moon** on, a dot on the rim shows the moon's
   azimuth, dimmed while it is below the horizon. **Click anywhere on the compass** to turn
   the antenna to that heading. A click is always the heading itself, so it turns
   **Long Path** off, like Park does.

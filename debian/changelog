@@ -1,3 +1,10 @@
+mp-rotor-control (1.8.1) unstable; urgency=medium
+
+  * Compact view: while Long Path is on, the compass keeps a faint yellow
+    line on the original short-path direction, as the maps do.
+
+ -- Steve Meuse (N1JFU) <stevemeuse@users.noreply.github.com>  Wed, 16 Dec 2026 20:00:00 -0500
+
 mp-rotor-control (1.8.0) unstable; urgency=medium
 
   * Release 1.8.0, bringing together 1.7.5 to 1.7.9:

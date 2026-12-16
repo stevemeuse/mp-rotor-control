@@ -32,6 +32,18 @@ class CompassTests(unittest.TestCase):
         v.hide()
 
 
+class LongPathTests(unittest.TestCase):
+    def test_short_path_kept_while_on_the_long_path(self):
+        v = CompactView()
+        v.set_long_path(True)
+        v.set_target(None, None, 200.0, (20.0, None))       # long path 200°, from short path 20°
+        self.assertEqual(v.compass.short_path_bearing, 20.0)
+        self.assertEqual(v.compass.target_bearing, 200.0)
+        v.set_long_path(False)
+        v.set_target(None, None, 20.0)                      # back on the short path
+        self.assertIsNone(v.compass.short_path_bearing)
+
+
 class CompactPresetTests(unittest.TestCase):
     def test_all_eight_slots_shown_with_unused_ones_empty(self):
         v = CompactView()

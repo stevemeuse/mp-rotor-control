@@ -20,6 +20,13 @@
   <launchable type="desktop-id">mp-rotor-control.desktop</launchable>
   <categories><category>HamRadio</category></categories>
   <releases>
+    <release version="1.8.1" date="2026-12-16">
+      <description>
+        <ul>
+          <li>Compact view: while Long Path is on, the compass keeps a faint yellow line on the original short-path direction, as the maps do.</li>
+        </ul>
+      </description>
+    </release>
     <release version="1.8.0" date="2026-12-16">
       <description>
         <p>Release 1.8.0, bringing together 1.7.5 to 1.7.9:</p>

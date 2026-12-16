@@ -12,8 +12,8 @@ from PyQt6.QtGui import QColor, QFont, QFontMetrics, QPainter, QPainterPath, QPe
 from PyQt6.QtWidgets import QGridLayout, QHBoxLayout, QLineEdit, QVBoxLayout, QWidget
 
 from . import geo
-from .basemap import (BG_COLOR, DIM_TEXT, LONG_PATH_COLOR, MOON_COLOR, OFFLINE, ROTOR_COLOR, TARGET_COLOR,
-                      TEXT_COLOR, LongPathButton, MoonTrackButton, PanelButton, PresetButton)
+from .basemap import (BG_COLOR, DIM_TEXT, LONG_PATH_COLOR, MOON_COLOR, OFFLINE, ROTOR_COLOR, SHORT_PATH_COLOR,
+                      TARGET_COLOR, TEXT_COLOR, LongPathButton, MoonTrackButton, PanelButton, PresetButton)
 from .controlpanel import AutoButton, BearingEdit, FieldBox, _big_font, call_box, grid_validator
 from .settings import MAX_PRESETS
 
@@ -42,6 +42,8 @@ class CompassRose(QWidget):
         self.rotor_az: float | None = None
         self.rotor_connected = False
         self.target_bearing: float | None = None
+        #: on the long path: the short-path bearing it replaced, drawn faintly, as on the maps
+        self.short_path_bearing: float | None = None
         self.long_path = False
         self.beamwidth = 30.0
         self.moon: geo.MoonInfo | None = None
@@ -153,6 +155,11 @@ class CompassRose(QWidget):
         if self._hover is not None:
             p.setPen(QPen(QColor(255, 255, 255, 110), 1, Qt.PenStyle.DotLine))
             p.drawLine(c, self._point(c, self._hover, r))
+
+        # the original short path, faint, while the antenna is on the long path
+        if self.short_path_bearing is not None:
+            p.setPen(QPen(SHORT_PATH_COLOR, 3, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
+            p.drawLine(c, self._point(c, self.short_path_bearing, r))
 
         # the target: dashed, yellow in long-path mode
         if self.target_bearing is not None:
@@ -331,6 +338,7 @@ class CompactView(QWidget):
     def set_target(self, lat, lon, bearing: float | None, short_path=None):
         self.target_bearing = bearing
         self.compass.target_bearing = bearing
+        self.compass.short_path_bearing = None if short_path is None else short_path[0] % 360.0
         self.compass.update()
         self._refresh_presets()
 
