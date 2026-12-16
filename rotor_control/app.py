@@ -13,9 +13,9 @@ from PyQt6.QtGui import (QAction, QActionGroup, QDesktopServices, QIcon, QKeySeq
                          QShortcut)
 from PyQt6.QtWidgets import (QApplication, QDialog, QInputDialog, QLabel, QLineEdit, QMainWindow, QMessageBox,
                              QStackedWidget,
-                             QStatusBar, QTextBrowser, QVBoxLayout)
+                             QStatusBar, QTextBrowser, QVBoxLayout, QWidget)
 
-from . import __author__, __url__, __version__, aurora, callsign, credentials, geo, hamlib, maps, tropo, wsjtx
+from . import __author__, __url__, __version__, appearance, aurora, callsign, credentials, geo, hamlib, maps, tropo, wsjtx
 from .mapview import WorldView
 from .basemap import BG_COLOR
 from .compactview import CompactView
@@ -32,8 +32,8 @@ ROOT = Path(__file__).resolve().parent.parent
 #: View ▸ Compact: the settings key (the maps use their own keys)
 COMPACT = "compact"
 
-#: View ▸ Appearance: the window's title bars and menu bar (the maps are always dark)
-APPEARANCES = [("system", "&System"), ("dark", "&Dark"), ("light", "&Light")]
+#: View ▸ Appearance: menus, dialogs, title bars and menu bar (the maps are always dark)
+APPEARANCES = [("system", "&System (follow the desktop)"), ("dark", "&Dark"), ("light", "&Light")]
 _MENU_BAR_STYLES = {
     "system": "",
     "dark": (f"QMenuBar {{ background: {BG_COLOR.name()}; color: #e8eef2; }}"
@@ -294,7 +294,7 @@ class MainWindow(QMainWindow):
             a.triggered.connect(lambda _=False, k=key: self._apply_controls_position(k))
             self.position_group.addAction(a)
             pos_menu.addAction(a)
-        look_menu = view.addMenu("&Appearance (title and menu bars)")
+        look_menu = view.addMenu("&Appearance")
         self.appearance_group = QActionGroup(self)
         for key, text in APPEARANCES:
             a = QAction(text, self, checkable=True)
@@ -826,19 +826,54 @@ class MainWindow(QMainWindow):
             self.settings.save()
 
     def _apply_appearance(self, mode: str):
-        """View ▸ Appearance. System leaves the title bars and menu bar to the desktop; Dark
-        and Light ask the window manager for that variant of its title bar (X11, Mutter-based
-        window managers; see x11.py) and style the menu bar to match. The drop-down menus
-        always keep the desktop's style."""
-        if mode not in _MENU_BAR_STYLES:
+        """View ▸ Appearance. In effect dark (Dark, or System on a dark desktop) the whole
+        application -- menus, Setup, dialogs -- gets a dark palette; otherwise the desktop's
+        own (System) or Fusion's light one (Light). Dark and Light also ask the window manager
+        for that variant of the title bars (X11, Mutter-based; see x11.py) and style the menu
+        bar; System leaves both to the desktop."""
+        if mode not in appearance.MODES:
             mode = "system"
-        variant = None if mode == "system" else mode
-        for w in (self, self.qrz_window):
-            set_title_bar_variant(w, variant)
+        if not hasattr(self, "_desktop_palette"):
+            self._desktop_palette = QApplication.palette()      # as the desktop gave it, at start-up
+        self._system_dark = appearance.system_prefers_dark() if mode == "system" else False
+        if appearance.effective(mode, self._system_dark) == "dark":
+            palette = appearance.dark_palette()
+        elif mode == "light":
+            palette = QApplication.style().standardPalette()
+        else:
+            palette = self._desktop_palette
+        QApplication.setPalette(palette)
+        self._title_variant = None if mode == "system" else mode
+        for w in QApplication.topLevelWidgets():
+            if self._wants_title_variant(w):
+                set_title_bar_variant(w, self._title_variant)
+        if not getattr(self, "_watching_windows", False):
+            QApplication.instance().installEventFilter(self)   # dialogs opened later, too
+            self._watching_windows = True
         self.menuBar().setStyleSheet(_MENU_BAR_STYLES[mode])
         if self.settings.appearance != mode:
             self.settings.appearance = mode
             self.settings.save()
+
+    @staticmethod
+    def _wants_title_variant(w) -> bool:
+        # framed windows only: menus, tooltips and pop-up lists have no title bar
+        return w.isWindow() and w.windowType() in (Qt.WindowType.Window, Qt.WindowType.Dialog)
+
+    def eventFilter(self, obj, e):
+        # Setup, the user guide, message boxes...: the title-bar variant when they first show
+        if (e.type() == e.Type.Show and getattr(self, "_title_variant", None)
+                and isinstance(obj, QWidget) and self._wants_title_variant(obj)):
+            set_title_bar_variant(obj, self._title_variant)
+        return False
+
+    def changeEvent(self, e):
+        # System: the desktop may have gone dark (or light) while we were in the background
+        if (e.type() == e.Type.ActivationChange and self.isActiveWindow()
+                and self.settings.appearance == "system" and hasattr(self, "_system_dark")
+                and appearance.system_prefers_dark() != self._system_dark):
+            self._apply_appearance("system")
+        super().changeEvent(e)
 
     def _apply_greyline(self, on: bool):
         for v in self.views:

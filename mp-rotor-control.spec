@@ -1,5 +1,5 @@
 Name:           mp-rotor-control
-Version:        1.8.9
+Version:        1.8.10
 Release:        1%{?dist}
 Summary:        Antenna rotor control on a great-circle world map
 License:        GPL-3.0-or-later AND LicenseRef-Public-Domain
@@ -54,6 +54,9 @@ make install DESTDIR=%{buildroot} PREFIX=%{_prefix} PYTHON=%{__python3}
 %{_mandir}/man1/%{name}.1*
 
 %changelog
+* Wed Dec 16 2026 Steve Meuse (N1JFU) <stevemeuse@users.noreply.github.com> - 1.8.10-1
+- View > Appearance now covers the whole program: in Dark, or in System when the desktop is in dark mode, menus, Setup, the user guide and dialogs are dark too, with dark title bars on every window.
+
 * Wed Dec 16 2026 Steve Meuse (N1JFU) <stevemeuse@users.noreply.github.com> - 1.8.9-1
 - View > Appearance: System (the default, the desktop's own look), Dark or Light, for the title bars and the menu bar. Replaces the always-dark title and menu bars of 1.8.7 and 1.8.8.
 

@@ -1,3 +1,11 @@
+mp-rotor-control (1.8.10) unstable; urgency=medium
+
+  * View > Appearance now covers the whole program: in Dark, or in System
+    when the desktop is in dark mode, menus, Setup, the user guide and
+    dialogs are dark too, with dark title bars on every window.
+
+ -- Steve Meuse (N1JFU) <stevemeuse@users.noreply.github.com>  Thu, 17 Dec 2026 00:30:00 -0500
+
 mp-rotor-control (1.8.9) unstable; urgency=medium
 
   * View > Appearance: System (the default, the desktop's own look), Dark

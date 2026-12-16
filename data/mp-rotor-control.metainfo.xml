@@ -20,6 +20,13 @@
   <launchable type="desktop-id">mp-rotor-control.desktop</launchable>
   <categories><category>HamRadio</category></categories>
   <releases>
+    <release version="1.8.10" date="2026-12-16">
+      <description>
+        <ul>
+          <li>View &gt; Appearance now covers the whole program: in Dark, or in System when the desktop is in dark mode, menus, Setup, the user guide and dialogs are dark too, with dark title bars on every window.</li>
+        </ul>
+      </description>
+    </release>
     <release version="1.8.9" date="2026-12-16">
       <description>
         <ul>

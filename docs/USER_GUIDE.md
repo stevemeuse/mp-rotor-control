@@ -234,12 +234,16 @@ as if you had clicked the map. Typing a call and grid into WSJT-X, or pressing i
 
 ## Views
 
-**View ▸ Appearance** sets the look of the title bars (main and QRZ.com windows) and the
-menu bar. The maps are dark whatever you choose.
+**View ▸ Appearance** sets the look of everything around the maps: menus, Setup, the user
+guide, message boxes, the menu bar and the title bars. The maps are dark whatever you choose.
 
-* **System** (the default): just as your desktop draws them.
-* **Dark**: a dark title bar and a menu bar in the maps' colour.
-* **Light**: a light title bar and a light menu bar.
+* **System (follow the desktop)** (the default): dark when your desktop is in dark mode
+  (its dark-style preference, or a theme with "Dark" in its name, such as Mint-Y-Dark),
+  otherwise your desktop's usual look. Switching the desktop over takes effect the next
+  time you click into the program.
+* **Dark**: menus, Setup and every other window dark, title bars dark, and the menu bar in
+  the maps' colour.
+* **Light**: everything light, title bars light.
 
 The title bar is drawn by the window manager, so Dark and Light *ask* it for that variant
 of your desktop theme. GNOME, Cinnamon and other desktops based on Mutter honour this on
