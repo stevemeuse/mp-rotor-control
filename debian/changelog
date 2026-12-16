@@ -1,3 +1,14 @@
+mp-rotor-control (1.10.0) unstable; urgency=medium
+
+  * New Theme choice in Setup (Station & Rotor page, Appearance), kept in
+    step with View > Theme.
+  * Right-click on a map or the compact view now also offers Views, Always
+    on top and Setup.
+  * The connection to rotctld is now handled by code shared with the other
+    MP programs (no change in behaviour).
+
+ -- Steve Meuse (N1JFU) <stevemeuse@users.noreply.github.com>  Wed, 16 Dec 2026 18:49:22 -0500
+
 mp-rotor-control (1.9.0) unstable; urgency=medium
 
   * View > Theme (System, Light or Dark) replaces View > Appearance, as in

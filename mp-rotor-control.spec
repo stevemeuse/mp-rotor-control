@@ -1,5 +1,5 @@
 Name:           mp-rotor-control
-Version:        1.9.0
+Version:        1.10.0
 Release:        1%{?dist}
 Summary:        Antenna rotor control on a great-circle world map
 License:        GPL-3.0-or-later AND LicenseRef-Public-Domain
@@ -54,6 +54,11 @@ make install DESTDIR=%{buildroot} PREFIX=%{_prefix} PYTHON=%{__python3}
 %{_mandir}/man1/%{name}.1*
 
 %changelog
+* Wed Dec 16 2026 Steve Meuse (N1JFU) <stevemeuse@users.noreply.github.com> - 1.10.0-1
+- New Theme choice in Setup (Station & Rotor page, Appearance), kept in step with View > Theme.
+- Right-click on a map or the compact view now also offers Views, Always on top and Setup.
+- The connection to rotctld is now handled by code shared with the other MP programs (no change in behaviour).
+
 * Wed Dec 16 2026 Steve Meuse (N1JFU) <stevemeuse@users.noreply.github.com> - 1.9.0-1
 - View > Theme (System, Light or Dark) replaces View > Appearance, as in MP Power Meter and MP Rig Display. System now follows the desktop as soon as it switches between light and dark. Your old choice carries over.
 - New View > Always on top, remembered between runs: handy with the compact view.

@@ -20,6 +20,15 @@
   <launchable type="desktop-id">mp-rotor-control.desktop</launchable>
   <categories><category>HamRadio</category></categories>
   <releases>
+    <release version="1.10.0" date="2026-12-16">
+      <description>
+        <ul>
+          <li>New Theme choice in Setup (Station &amp; Rotor page, Appearance), kept in step with View &gt; Theme.</li>
+          <li>Right-click on a map or the compact view now also offers Views, Always on top and Setup.</li>
+          <li>The connection to rotctld is now handled by code shared with the other MP programs (no change in behaviour).</li>
+        </ul>
+      </description>
+    </release>
     <release version="1.9.0" date="2026-12-16">
       <description>
         <ul>
