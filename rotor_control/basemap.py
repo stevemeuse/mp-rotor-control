@@ -16,13 +16,17 @@ from PyQt6.QtGui import (QAction, QColor, QFont, QFontMetrics, QIcon, QImage, QP
 from PyQt6.QtWidgets import QAbstractButton, QMenu, QToolButton, QToolTip, QVBoxLayout, QWidget
 
 from . import aurora, geo, tropo
+# BG_COLOR isn't used here, but the views import it from this module with the map colours
+from .style import (BG_COLOR, DIM_TEXT, FORWARD_COLOR, OFFLINE, REC_COLOR, REFLECTED_COLOR, TEXT_COLOR,
+                    WARN_COLOR)
 
-ROTOR_COLOR = QColor("#ff9f1c")
-TARGET_COLOR = QColor("#3ad6ff")
-LONG_PATH_COLOR = QColor("#ffd60a")
+# The map's names for the shared MP palette (style.py)
+ROTOR_COLOR = FORWARD_COLOR              # the main reading: where the antenna points
+TARGET_COLOR = REFLECTED_COLOR            # the second reading: where it's going
+LONG_PATH_COLOR = WARN_COLOR
 #: the original short path, drawn faintly while the antenna is on the long path
 SHORT_PATH_COLOR = QColor(255, 214, 10, 110)
-STATION_COLOR = QColor("#e63946")
+STATION_COLOR = REC_COLOR                 # own station
 #: grey line: night is shaded in this colour, up to NIGHT_ALPHA opacity
 NIGHT_RGB = (0, 6, 24)
 NIGHT_ALPHA = 205
@@ -33,10 +37,6 @@ MOON_DARK = QColor(70, 78, 92)             # the unlit part of the moon marker
 #: the terminator (sunrise/sunset line) at the day-side edge of the grey line
 TERMINATOR_COLOR = QColor(226, 232, 240, 150)
 GREYLINE_STEP = 4                         # shade computed every this many pixels, then smoothed
-TEXT_COLOR = QColor("#e8eef2")
-DIM_TEXT = QColor(200, 210, 220)
-BG_COLOR = QColor("#10161c")
-OFFLINE = QColor(150, 150, 150)
 HEARD_COLOR = QColor(255, 221, 0)          # grid squares heard via WSJT-X
 TOOLTIP_MAX_CALLS = 12
 
@@ -46,7 +46,7 @@ DRAG_THRESHOLD = 6
 def _icon(kind: str, size: int = 18) -> QIcon:
     """Draw the zoom-control glyphs ourselves so they look the same on every desktop/font."""
     icon = QIcon()
-    for mode, color in ((QIcon.Mode.Normal, QColor("#e8eef2")), (QIcon.Mode.Disabled, QColor(255, 255, 255, 70))):
+    for mode, color in ((QIcon.Mode.Normal, TEXT_COLOR), (QIcon.Mode.Disabled, QColor(255, 255, 255, 70))):
         pm = QPixmap(size * 2, size * 2)          # 2x for HiDPI screens
         pm.setDevicePixelRatio(2.0)
         pm.fill(Qt.GlobalColor.transparent)

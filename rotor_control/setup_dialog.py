@@ -6,7 +6,7 @@ import time
 from pathlib import Path
 
 from PyQt6.QtCore import QRegularExpression, Qt, QTimer
-from PyQt6.QtGui import QRegularExpressionValidator
+from PyQt6.QtGui import QPalette, QRegularExpressionValidator
 from PyQt6.QtWidgets import (QButtonGroup, QCheckBox, QComboBox, QCompleter, QDialog,
                              QDialogButtonBox, QFileDialog, QFormLayout, QGridLayout, QGroupBox, QHBoxLayout,
                              QLabel, QLineEdit, QPushButton, QRadioButton, QSizePolicy, QSpinBox, QTabWidget,
@@ -15,6 +15,10 @@ from PyQt6.QtWidgets import (QButtonGroup, QCheckBox, QComboBox, QCompleter, QDi
 from . import callsign, credentials, geo, hamlib, wsjtx
 from .serialports import list_serial_ports, user_can_access
 from .settings import BAUD_RATES, MAX_PRESETS, PRESET_LABEL_MAX, Settings
+
+
+#: grey hint text under a field; follows View ▸ Theme (the palette's placeholder colour)
+HINT = QPalette.ColorRole.PlaceholderText
 
 
 class SetupDialog(QDialog):
@@ -45,7 +49,7 @@ class SetupDialog(QDialog):
             QRegularExpression(r"^[A-Ra-r]{0,2}([0-9]{0,2}([A-Xa-x]{0,2}([0-9]{0,2})?)?)?$"), self))
         self.grid_edit.textChanged.connect(self._update_grid_info)
         self.grid_info = QLabel()
-        self.grid_info.setStyleSheet("color: palette(mid);")
+        self.grid_info.setForegroundRole(HINT)
         sf.addRow("Maidenhead grid square:", self.grid_edit)
         sf.addRow("", self.grid_info)
         self.units = QComboBox()
@@ -135,7 +139,7 @@ class SetupDialog(QDialog):
         f.addRow("Baud rate:", self.baud)
         self.model_info = QLabel()
         self.model_info.setWordWrap(True)
-        self.model_info.setStyleSheet("color: palette(mid);")
+        self.model_info.setForegroundRole(HINT)
         f.addRow("", self.model_info)
         self.perm_info = QLabel()
         self.perm_info.setWordWrap(True)
@@ -259,7 +263,7 @@ class SetupDialog(QDialog):
             lay.addWidget(box)
             self.lookup_accounts[service] = (user, pw)
         kr = QLabel(credentials.keyring_description())
-        kr.setStyleSheet("color: palette(mid);")
+        kr.setForegroundRole(HINT)
         kr.setWordWrap(True)
         lay.addWidget(kr)
 
@@ -294,7 +298,7 @@ class SetupDialog(QDialog):
         cty.addWidget(self.cty_update)
         lay.addLayout(cty)
         self.cty_info = QLabel()
-        self.cty_info.setStyleSheet("color: palette(mid);")
+        self.cty_info.setForegroundRole(HINT)
         lay.addWidget(self.cty_info)
         self._show_cty_info()
         lay.addStretch(1)
@@ -359,7 +363,7 @@ class SetupDialog(QDialog):
             "GridTracker, JTAlert or a logger, set WSJT-X's UDP Server to a multicast address, tick "
             "the loopback interface under <i>Outgoing interfaces</i>, and enter the same address here.")
         group_help.setWordWrap(True)
-        group_help.setStyleSheet("color: palette(mid);")
+        group_help.setForegroundRole(HINT)
         group_help.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Minimum)
         f.addRow(group_help)
         self.heard_fade = QSpinBox()

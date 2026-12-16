@@ -25,10 +25,13 @@ packaging and release. This file only adds what is specific to this repo.
 
 ## Specific to this app
 
-- `serialports.py`, `docs/MP-STYLE.md` and `tests/test_vendored.py` are vendored from
-  `../mp-common`: never edit them here. Change mp-common, then `make sync-common`
-  (`make check-common` shows whether a sync is due). `theme.py`, `style.py` and
-  `settings_base.py` come in with the theme/colour migration (Known gaps 1 and 2).
+- `theme.py`, `style.py`, `settings_base.py`, `serialports.py`, `docs/MP-STYLE.md` and
+  `tests/test_vendored.py` are vendored from `../mp-common`: never edit them here. Change
+  mp-common, then `make sync-common` (`make check-common` shows whether a sync is due).
+- The map colour names in `basemap.py` (`ROTOR_COLOR`, `TARGET_COLOR`, ...) are aliases for
+  the shared palette in `style.py`; map-only colours (sun, moon, grey line, heard squares)
+  live in `basemap.py`.
+- The theme setting was called `appearance` before 1.9.0; `Settings.load()` carries it over.
 - Settings were stored under `rotor-control` before the rename; `Settings.migrate_legacy()`
   copies them once. Keep it.
 - `rotctld` / `libhamlib-utils` is a hard dependency (serial mode needs it).
@@ -40,16 +43,8 @@ packaging and release. This file only adds what is specific to this repo.
 
 When working in these areas, move them to the style guide's pattern; don't copy them.
 
-1. **Theme:** uses its own `appearance.py` + `x11.py`, not the shared `theme.py`. The
-   setting is `appearance` (should be `theme`, with a migration), the menu is
-   "Appearance" ordered System/Dark/Light (should be "Theme", System/Light/Dark), and it
-   doesn't follow a desktop light/dark change while running.
-2. **Colours:** defined in `basemap.py` and `controlpanel.py`, and `app.py` has literal
-   `"color: #ff5d5d;"` / `"#3ddc84"` stylesheets. There should be a `style.py` with the
-   shared palette, and app code should use the constants.
-3. **Menus:** "E&xit" should be "&Quit"; Connect/Disconnect (Ctrl+K) should become
-   Reconnect (Ctrl+Shift+R), with Disconnect kept as a separate item if wanted.
-4. **No Always on top** (View menu, `always_on_top` setting). The compact view needs it most.
-5. **Tests** don't set a throwaway `XDG_CONFIG_HOME` in `tests/__init__.py`.
-6. **No `--help`** and no `make run` target.
-7. **Line length:** about 30 lines over 110 characters; wrap them when editing nearby.
+1. **Setup has no Theme choice** (the style guide puts one in an Appearance group, in step
+   with the View menu, as in the other two apps).
+2. **No right-click menu on the canvas** with layouts / Always on top / Setup (the maps use
+   right-click for their own menus, so this needs thought before copying the other apps).
+3. **Line length:** about 28 lines over 110 characters (outside the vendored files); wrap them when editing nearby.

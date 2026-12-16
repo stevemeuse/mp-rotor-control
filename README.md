@@ -256,13 +256,14 @@ License: GPL-3.0-or-later (required by PyQt6). Map data: public domain (see `map
 | `rotor_control/callsign.py` | Callsign lookup: QRZ.com, HamQTH, Callook.info, CALL3.TXT, cty.dat |
 | `rotor_control/credentials.py` | Lookup passwords in the system keyring (or for the session) |
 | `rotor_control/qrzwindow.py` | QRZ.com details window (photo and every field) |
-| `rotor_control/appearance.py` | View ▸ Appearance: desktop dark-mode detection and the dark palette |
-| `rotor_control/x11.py` | Asks X11 window managers for a dark or light title bar (View ▸ Appearance) |
+| `rotor_control/theme.py` | View ▸ Theme: System / Light / Dark, title bars *(from mp-common)* |
+| `rotor_control/style.py` | The MP series palette and panel widgets *(from mp-common)* |
+| `rotor_control/settings_base.py` | Settings load / save *(from mp-common)* |
 | `rotor_control/regions.py` | Region list (add one here to get a new View menu entry) |
 | `rotor_control/geo.py` | Maidenhead, great-circle bearing/distance, projection maths |
 | `rotor_control/hamlib.py` | Rotor model list, managed `rotctld`, async TCP client |
 | `rotor_control/setup_dialog.py` | Setup screen |
-| `rotor_control/serialports.py` | Serial device enumeration |
+| `rotor_control/serialports.py` | Serial device enumeration *(from mp-common)* |
 | `rotor_control/maps.py` | Map file discovery and loading (GeoJSON + equirectangular images) |
 | `rotor_control/wsjtx.py` | WSJT-X UDP listener and decoder, heard-square tracking |
 | `rotor_control/aurora.py` | NOAA SWPC aurora forecast download and shading |
@@ -270,5 +271,6 @@ License: GPL-3.0-or-later (required by PyQt6). Map data: public domain (see `map
 | `rotor_control/grib.py` | Minimal GRIB2 decoder for the GFS data |
 | `maps/` | Bundled maps (Natural Earth, NASA Blue Marble; public domain) |
 | `docs/USER_GUIDE.md` | User guide (shown under Help ▸ User guide) |
+| `docs/MP-STYLE.md` | The MP series style guide *(from mp-common)* |
 | `debian/`, `mp-rotor-control.spec`, `Makefile` | Packaging |
 | `data/` | Launcher template, .desktop, icon, metainfo, man page |

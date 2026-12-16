@@ -9,10 +9,13 @@ COMMON   ?= ../mp-common
 APPDIR    = $(PREFIX)/share/$(NAME)
 DISTFILES = Makefile README.md LICENSE $(NAME) $(NAME).spec rotor_control tests maps docs data debian
 
-.PHONY: all install uninstall test dist deb rpm clean sync-common check-common
+.PHONY: all run install uninstall test dist deb rpm clean sync-common check-common
 
 all:
 	@:
+
+run:
+	$(PYTHON) -m rotor_control
 
 install:
 	install -d $(DESTDIR)$(APPDIR)/rotor_control $(DESTDIR)$(APPDIR)/maps/overlays $(DESTDIR)$(APPDIR)/docs \

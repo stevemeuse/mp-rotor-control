@@ -3,18 +3,23 @@
 from __future__ import annotations
 
 import json
-from dataclasses import dataclass, fields
+from dataclasses import dataclass
 
 from PyQt6.QtCore import QSettings
 
+from .settings_base import SettingsBase
+
 BAUD_RATES = [1200, 2400, 4800, 9600, 19200, 38400, 57600, 115200]
 MAX_PRESETS = 8
+THEMES = ("system", "light", "dark")
 LEGACY_NAME = "rotor-control"     # the program's name before it became MP Rotor Control
 PRESET_LABEL_MAX = 12
 
 
 @dataclass
-class Settings:
+class Settings(SettingsBase):
+    APP = "mp-rotor-control"
+
     connection: str = "serial"        # "serial" | "network"
     rotor_model: int = 1              # Hamlib Dummy (simulated rotor, no hardware)
     serial_device: str = ""
@@ -35,7 +40,8 @@ class Settings:
     show_moon: bool = False           # moon marker, azimuth line, read-out and moon buttons
     moon_track_step_deg: int = 0      # Track Moon re-aims after this much drift; 0 = beamwidth / 4
     beamwidth_deg: int = 30           # antenna beamwidth (total, degrees) drawn around the heading
-    appearance: str = "system"        # title bars and menu bar: "system" | "dark" | "light"
+    theme: str = "system"             # menus, dialogs, title bars: "system" | "light" | "dark"
+    always_on_top: bool = False
     controls_position: str = "top-left"   # Bearing/Grid/Stop row: top-left|top-right|bottom-left|bottom-right
     auto_connect: bool = True
     auto_follow: bool = False         # the A button: turn to the station selected in WSJT-X / JTDX
@@ -87,10 +93,10 @@ class Settings:
         """The configured presets as (slot number 1-8, label, heading)."""
         return [(i + 1, lbl, h) for i, (lbl, h) in enumerate(self.preset_slots) if lbl]
 
-    @staticmethod
-    def migrate_legacy() -> bool:
+    @classmethod
+    def migrate_legacy(cls) -> bool:
         """Copy settings saved under the old 'rotor-control' name, once, if there are no new ones."""
-        new = QSettings()
+        new = cls.qsettings()
         if new.allKeys():
             return False
         old = QSettings(LEGACY_NAME, LEGACY_NAME)
@@ -102,24 +108,10 @@ class Settings:
 
     @classmethod
     def load(cls) -> "Settings":
-        q = QSettings()
-        s = cls()
-        for f in fields(cls):
-            if q.contains(f.name):
-                raw = q.value(f.name)
-                default = getattr(s, f.name)
-                try:
-                    if isinstance(default, bool):
-                        val = raw if isinstance(raw, bool) else str(raw).lower() in ("1", "true", "yes")
-                    else:
-                        val = type(default)(raw)
-                except (TypeError, ValueError):
-                    val = default
-                setattr(s, f.name, val)
+        s = super().load()
+        q = cls.qsettings()
+        # Before 1.9.0 the theme was saved as "appearance"; the old key is left for older versions.
+        if not q.contains("theme") and q.contains("appearance"):
+            old = str(q.value("appearance"))
+            s.theme = old if old in THEMES else "system"
         return s
-
-    def save(self):
-        q = QSettings()
-        for f in fields(self):
-            q.setValue(f.name, getattr(self, f.name))
-        q.sync()

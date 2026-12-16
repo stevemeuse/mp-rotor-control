@@ -234,23 +234,26 @@ as if you had clicked the map. Typing a call and grid into WSJT-X, or pressing i
 
 ## Views
 
-**View ▸ Appearance** sets the look of everything around the maps: menus, Setup, the user
-guide, message boxes, the menu bar and the title bars. The maps are dark whatever you choose.
+**View ▸ Theme** sets the look of everything around the maps: menus, Setup, the user
+guide, message boxes and the title bars. The maps are dark whatever you choose. The other
+MP programs (MP Power Meter, MP Rig Display) have the same menu and behave the same way.
 
-* **System (follow the desktop)** (the default): dark when your desktop is in dark mode
-  (its dark-style preference, or a theme with "Dark" in its name, such as Mint-Y-Dark),
-  otherwise your desktop's usual look. Switching the desktop over takes effect the next
-  time you click into the program.
-* **Dark**: menus, Setup and every other window dark, title bars dark, and the menu bar in
-  the maps' colour.
-* **Light**: everything light, title bars light.
+* **System** (the default): follows your desktop's light or dark setting (its dark-style
+  preference, or a theme with "Dark" in its name, such as Mint-Y-Dark), and changes over
+  as soon as the desktop does.
+* **Light**: your desktop's usual look, or a plain light one if the desktop is dark.
+* **Dark**: menus, Setup and every other window dark, with dark title bars.
 
-The title bar is drawn by the window manager, so Dark and Light *ask* it for that variant
-of your desktop theme. GNOME, Cinnamon and other desktops based on Mutter honour this on
-X11; other window managers, and Wayland sessions, keep their usual title bar, and only the
-menu bar changes. A dark-only desktop theme may have no light variant, and its title bar
-then stays dark under Light. Other programs' windows are never affected, and the menus
-that drop down from the menu bar keep your desktop's style.
+The title bar is drawn by the window manager, so in dark the program *asks* it for the
+dark variant of your desktop theme. GNOME, Cinnamon and other desktops based on Mutter
+honour this on X11; other window managers, and Wayland sessions, keep their usual title
+bar. In light the title bar is your theme's normal one. Other programs' windows are never
+affected.
+
+Settings saved by versions before 1.9.0 under View ▸ Appearance carry over.
+
+**View ▸ Always on top** keeps the window above other windows, handy with the compact
+view in a corner of the screen. It is remembered between runs.
 
 Choose a view from the **View** menu:
 
@@ -297,7 +300,7 @@ layers on and off. **View ▸ Distance rings** applies to the world view.
 ### Compact view
 
 **View ▸ Compact** (`Ctrl+6`) swaps the map for a small horizontal window, handy to keep
-open beside WSJT-X or a logger. The window shrinks to fit. When you go back to a map view
+open beside WSJT-X or a logger (see also **View ▸ Always on top**). The window shrinks to fit. When you go back to a map view
 it returns to the size and position it had there.
 
 * **Compass (left):** the orange needle from the centre is the rotor heading, with the

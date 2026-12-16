@@ -1,5 +1,7 @@
 import unittest
 
+import tests  # noqa: F401  (offscreen Qt, throwaway config folder)
+
 from rotor_control.settings import MAX_PRESETS, Settings
 
 
@@ -23,14 +25,43 @@ class PresetTests(unittest.TestCase):
         self.assertEqual(s.presets, [(1, "ok", 90.0), (4, "fine", 10.0)])
 
 
-class AppearanceTests(unittest.TestCase):
-    def test_default_is_the_desktops_own_look(self):
-        self.assertEqual(Settings().appearance, "system")
+class ThemeSettingTests(unittest.TestCase):
+    def setUp(self):
+        q = Settings.qsettings()
+        q.clear()
+        q.sync()
 
-    def test_every_choice_has_a_menu_bar_style(self):
-        from rotor_control.app import _MENU_BAR_STYLES, APPEARANCES
-        self.assertEqual({k for k, _ in APPEARANCES}, set(_MENU_BAR_STYLES))
-        self.assertEqual(_MENU_BAR_STYLES["system"], "")          # System: Qt's native menu bar
+    def test_defaults(self):
+        self.assertEqual(Settings().theme, "system")
+        self.assertFalse(Settings().always_on_top)
+
+    def test_old_appearance_setting_is_carried_over(self):
+        q = Settings.qsettings()
+        q.setValue("appearance", "dark")
+        q.sync()
+        self.assertEqual(Settings.load().theme, "dark")
+
+    def test_bad_old_value_means_system(self):
+        q = Settings.qsettings()
+        q.setValue("appearance", "purple")
+        q.sync()
+        self.assertEqual(Settings.load().theme, "system")
+
+    def test_new_setting_wins_over_old(self):
+        q = Settings.qsettings()
+        q.setValue("appearance", "dark")
+        q.setValue("theme", "light")
+        q.sync()
+        self.assertEqual(Settings.load().theme, "light")
+
+    def test_round_trip(self):
+        Settings(theme="dark", always_on_top=True, grid="FN42la").save()
+        s = Settings.load()
+        self.assertEqual((s.theme, s.always_on_top, s.grid), ("dark", True, "FN42la"))
+
+    def test_settings_are_in_the_throwaway_folder(self):
+        import os
+        self.assertTrue(Settings.qsettings().fileName().startswith(os.environ["XDG_CONFIG_HOME"]))
 
 
 if __name__ == "__main__":

@@ -1,5 +1,5 @@
 Name:           mp-rotor-control
-Version:        1.8.10
+Version:        1.9.0
 Release:        1%{?dist}
 Summary:        Antenna rotor control on a great-circle world map
 License:        GPL-3.0-or-later AND LicenseRef-Public-Domain
@@ -54,6 +54,13 @@ make install DESTDIR=%{buildroot} PREFIX=%{_prefix} PYTHON=%{__python3}
 %{_mandir}/man1/%{name}.1*
 
 %changelog
+* Wed Dec 16 2026 Steve Meuse (N1JFU) <stevemeuse@users.noreply.github.com> - 1.9.0-1
+- View > Theme (System, Light or Dark) replaces View > Appearance, as in MP Power Meter and MP Rig Display. System now follows the desktop as soon as it switches between light and dark. Your old choice carries over.
+- New View > Always on top, remembered between runs: handy with the compact view.
+- Main > Exit is now Main > Quit (Ctrl+Q). Connect / Reconnect also has Ctrl+Shift+R, as in the other MP programs; Ctrl+K still works.
+- The grey hint text in Setup stays readable in the dark theme.
+- mp-rotor-control --help.
+
 * Wed Dec 16 2026 Steve Meuse (N1JFU) <stevemeuse@users.noreply.github.com> - 1.8.10-1
 - Release 1.8.10, bringing together 1.8.7 to 1.8.10:
 - View > Appearance: System (the default, the desktop's own look), Dark or Light. Dark gives dark title bars on X11 (honoured by GNOME, Cinnamon and other Mutter-based desktops) and a menu bar in the maps' colour; Light the light variants. The choice is saved.

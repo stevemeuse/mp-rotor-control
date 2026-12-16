@@ -1,10 +1,25 @@
+mp-rotor-control (1.9.0) unstable; urgency=medium
+
+  * View > Theme (System, Light or Dark) replaces View > Appearance, as in
+    MP Power Meter and MP Rig Display. System now follows the desktop as
+    soon as it switches between light and dark. Your old choice carries
+    over.
+  * New View > Always on top, remembered between runs: handy with the
+    compact view.
+  * Main > Exit is now Main > Quit (Ctrl+Q). Connect / Reconnect also has
+    Ctrl+Shift+R, as in the other MP programs; Ctrl+K still works.
+  * The grey hint text in Setup stays readable in the dark theme.
+  * mp-rotor-control --help.
+
+ -- Steve Meuse (N1JFU) <stevemeuse@users.noreply.github.com>  Wed, 16 Dec 2026 16:12:22 -0500
+
 mp-rotor-control (1.8.10) unstable; urgency=medium
 
   * View > Appearance now covers the whole program: in Dark, or in System
     when the desktop is in dark mode, menus, Setup, the user guide and
     dialogs are dark too, with dark title bars on every window.
 
- -- Steve Meuse (N1JFU) <stevemeuse@users.noreply.github.com>  Thu, 17 Dec 2026 00:30:00 -0500
+ -- Steve Meuse (N1JFU) <stevemeuse@users.noreply.github.com>  Wed, 16 Dec 2026 12:32:17 -0500
 
 mp-rotor-control (1.8.9) unstable; urgency=medium
 

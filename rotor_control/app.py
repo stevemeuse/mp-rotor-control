@@ -8,23 +8,22 @@ import sys
 import time
 from pathlib import Path
 
-from PyQt6.QtCore import QByteArray, QCoreApplication, QSettings, QSize, Qt, QTimer, QUrl
+from PyQt6.QtCore import QByteArray, QSize, Qt, QTimer, QUrl
 from PyQt6.QtGui import (QAction, QActionGroup, QDesktopServices, QIcon, QKeySequence, QPainter, QPalette,
                          QShortcut)
 from PyQt6.QtWidgets import (QApplication, QDialog, QInputDialog, QLabel, QLineEdit, QMainWindow, QMessageBox,
-                             QStackedWidget,
-                             QStatusBar, QTextBrowser, QVBoxLayout, QWidget)
+                             QStackedWidget, QStatusBar, QTextBrowser, QVBoxLayout)
 
-from . import __author__, __url__, __version__, appearance, aurora, callsign, credentials, geo, hamlib, maps, tropo, wsjtx
+from . import __author__, __url__, __version__, aurora, callsign, credentials, geo, hamlib, maps, tropo, wsjtx
 from .mapview import WorldView
-from .basemap import BG_COLOR
 from .compactview import CompactView
 from .qrzwindow import QrzWindow
-from .x11 import set_title_bar_variant
 from .controlpanel import BearingEdit, ControlPanel
 from .regions import REGIONS
 from .regionview import RegionView
 from .settings import Settings
+from .style import BAD_COLOR, BG_COLOR, GOOD_COLOR, TEXT_COLOR
+from .theme import THEMES, ThemeManager
 from .setup_dialog import SetupDialog
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -32,24 +31,14 @@ ROOT = Path(__file__).resolve().parent.parent
 #: View ▸ Compact: the settings key (the maps use their own keys)
 COMPACT = "compact"
 
-#: View ▸ Appearance: menus, dialogs, title bars and menu bar (the maps are always dark)
-APPEARANCES = [("system", "&System (follow the desktop)"), ("dark", "&Dark"), ("light", "&Light")]
-_MENU_BAR_STYLES = {
-    "system": "",
-    "dark": (f"QMenuBar {{ background: {BG_COLOR.name()}; color: #e8eef2; }}"
-             "QMenuBar::item { background: transparent; padding: 4px 10px; }"
-             "QMenuBar::item:selected { background: rgba(48, 62, 76, 230); border-radius: 4px; }"
-             "QMenuBar::item:pressed { background: rgba(255, 159, 28, 160); border-radius: 4px; }"),
-    "light": ("QMenuBar { background: #f3f4f6; color: #1c2228; }"
-              "QMenuBar::item { background: transparent; padding: 4px 10px; }"
-              "QMenuBar::item:selected { background: rgba(0, 0, 0, 22); border-radius: 4px; }"
-              "QMenuBar::item:pressed { background: rgba(255, 159, 28, 160); border-radius: 4px; }"),
-}
+APP_NAME = "MP Rotor Control"
+# Status-bar text colours: the bright ones, as the status bar is dark like the maps.
+OK_COLOR = GOOD_COLOR.name()
+ERR_COLOR = BAD_COLOR.name()
 
 CONTROL_POSITIONS = [("top-left", "&Top left"), ("top-right", "Top &right"),
                      ("bottom-left", "&Bottom left"), ("bottom-right", "Bottom ri&ght")]
 DOCS = ROOT / "docs" / "USER_GUIDE.md"
-ICON = ROOT / "data" / "mp-rotor-control.svg"
 
 
 class StatusLabel(QLabel):
@@ -89,9 +78,9 @@ class StatusBar(QStatusBar):
         super().__init__(parent)
         # The maps' background colour, so the bar runs on from the map without a seam;
         # labels that set no colour of their own get light text.
-        self.setStyleSheet(f"QStatusBar {{ background: {BG_COLOR.name()}; color: #e8eef2; }}"
+        self.setStyleSheet(f"QStatusBar {{ background: {BG_COLOR.name()}; color: {TEXT_COLOR.name()}; }}"
                            "QStatusBar::item { border: none; }"
-                           "QStatusBar QLabel { color: #e8eef2; }")
+                           f"QStatusBar QLabel {{ color: {TEXT_COLOR.name()}; }}")
         self._msg = StatusLabel()          # long messages are cut, never widen the window
         self._clear = QTimer(self, singleShot=True, timeout=self.clearMessage)
 
@@ -117,11 +106,12 @@ class StatusBar(QStatusBar):
 
 
 class MainWindow(QMainWindow):
-    def __init__(self):
+    def __init__(self, theme: ThemeManager | None = None):
         super().__init__()
-        self.setWindowTitle("MP Rotor Control")
+        self.setWindowTitle(APP_NAME)
         self.resize(980, 900)
         self.settings = Settings.load()
+        self.theme = theme
         self.countries = maps.CountryIndex()
 
         self.world = WorldView()
@@ -224,7 +214,7 @@ class MainWindow(QMainWindow):
         self._apply_wsjtx()
 
         self._restore_session()
-        self._apply_appearance(self.settings.appearance)
+        self.set_theme(self.settings.theme)
         # the QRZ.com window, if on, waits for the first callsign lookup to open
 
         if not self.settings.grid:
@@ -241,13 +231,14 @@ class MainWindow(QMainWindow):
         a.setShortcut(QKeySequence("Ctrl+,"))
         main.addSeparator()
         self.act_connect = main.addAction("&Connect", self.connect_rotor)
-        self.act_connect.setShortcut(QKeySequence("Ctrl+K"))
+        # Ctrl+Shift+R is Reconnect in every MP program; Ctrl+K is kept from before 1.9.0
+        self.act_connect.setShortcuts([QKeySequence("Ctrl+Shift+R"), QKeySequence("Ctrl+K")])
         self.act_disconnect = main.addAction("&Disconnect", self.disconnect_rotor)
         self.act_disconnect.setEnabled(False)
         self.act_stop = main.addAction("S&top rotor", self.stop_rotor)
         self.act_stop.setShortcut(QKeySequence(Qt.Key.Key_Escape))
         main.addSeparator()
-        a = main.addAction("E&xit", self.close)
+        a = main.addAction("&Quit", self.close)
         a.setShortcut(QKeySequence.StandardKey.Quit)
         if a.shortcut().isEmpty():
             a.setShortcut(QKeySequence("Ctrl+Q"))
@@ -294,14 +285,6 @@ class MainWindow(QMainWindow):
             a.triggered.connect(lambda _=False, k=key: self._apply_controls_position(k))
             self.position_group.addAction(a)
             pos_menu.addAction(a)
-        look_menu = view.addMenu("&Appearance")
-        self.appearance_group = QActionGroup(self)
-        for key, text in APPEARANCES:
-            a = QAction(text, self, checkable=True)
-            a.setChecked(key == self.settings.appearance)
-            a.triggered.connect(lambda _=False, k=key: self._apply_appearance(k))
-            self.appearance_group.addAction(a)
-            look_menu.addAction(a)
         self.act_clear_heard = view.addAction("&Clear heard grid squares", self.clear_heard)
         view.addSeparator()
         # off in the compact view, which has no map to zoom
@@ -312,6 +295,21 @@ class MainWindow(QMainWindow):
         for a, key in zip(self.zoom_actions, (QKeySequence.StandardKey.ZoomIn, QKeySequence.StandardKey.ZoomOut,
                                               QKeySequence("Ctrl+0"))):
             a.setShortcut(key)
+        view.addSeparator()
+        self.act_top = QAction("Always on &top", self, checkable=True)
+        self.act_top.setChecked(self.settings.always_on_top)      # applied in main(), before show
+        self.act_top.toggled.connect(self.set_on_top)
+        view.addAction(self.act_top)
+        view.addSeparator()
+        theme_menu = view.addMenu("T&heme")
+        theme_group = QActionGroup(self)
+        self.theme_actions: dict[str, QAction] = {}
+        for key, label in THEMES:
+            a = QAction(label, self, checkable=True)
+            a.triggered.connect(lambda _=False, k=key: self.set_theme(k))
+            theme_group.addAction(a)
+            theme_menu.addAction(a)
+            self.theme_actions[key] = a
 
         help_ = mb.addMenu("&Help")
         help_.addAction("&User guide", self.show_help).setShortcut(QKeySequence.StandardKey.HelpContents)
@@ -757,12 +755,12 @@ class MainWindow(QMainWindow):
         m, err = self.aurora.latest, self.aurora.error
         if m is None:
             lab.setText("  Aurora: no data yet  " if err else "  Aurora: downloading…  ")
-            lab.setStyleSheet("color: #ff5d5d;" if err else "")
+            lab.setStyleSheet(f"color: {ERR_COLOR};" if err else "")
             lab.setToolTip(f"Couldn't download the NOAA aurora forecast: {err}\nRetrying every 2 minutes."
                            if err else "Downloading the NOAA SWPC aurora forecast")
             return
         lab.setText(f"  Aurora: {m.forecast_hhmm() or '?'}  ")
-        lab.setStyleSheet("color: #ff5d5d;" if err else "")
+        lab.setStyleSheet(f"color: {ERR_COLOR};" if err else "")
         tip = (f"NOAA SWPC OVATION aurora forecast for {m.forecast.replace('T', ' ')} "
                f"(from observations at {m.observed.replace('T', ' ')}).\n"
                f"Shaded by the chance of aurora: green low, through yellow, to red.\n"
@@ -797,12 +795,12 @@ class MainWindow(QMainWindow):
         m, err = self.tropo.latest, self.tropo.error
         if m is None:
             lab.setText("  Tropo: no data yet  " if err else "  Tropo: downloading…  ")
-            lab.setStyleSheet("color: #ff5d5d;" if err else "")
+            lab.setStyleSheet(f"color: {ERR_COLOR};" if err else "")
             lab.setToolTip(f"Couldn't get the NOAA GFS forecast: {err}\nRetrying every 10 minutes."
                            if err else "Downloading NOAA GFS model data (about 8 MB)")
             return
         lab.setText(f"  Tropo: {m.valid_hhmm()}  ")
-        lab.setStyleSheet("color: #ff5d5d;" if err else "")
+        lab.setStyleSheet(f"color: {ERR_COLOR};" if err else "")
         tip = (f"Tropo forecast for {m.valid:%Y-%m-%d %H:%M}Z, worked out from NOAA's GFS model "
                f"({m.run_text()}).\n"
                f"Shaded where the air bends VHF/UHF signals more than usual: yellow enhanced "
@@ -825,55 +823,28 @@ class MainWindow(QMainWindow):
             self.settings.controls_position = corner
             self.settings.save()
 
-    def _apply_appearance(self, mode: str):
-        """View ▸ Appearance. In effect dark (Dark, or System on a dark desktop) the whole
-        application -- menus, Setup, dialogs -- gets a dark palette; otherwise the desktop's
-        own (System) or Fusion's light one (Light). Dark and Light also ask the window manager
-        for that variant of the title bars (X11, Mutter-based; see x11.py) and style the menu
-        bar; System leaves both to the desktop."""
-        if mode not in appearance.MODES:
-            mode = "system"
-        if not hasattr(self, "_desktop_palette"):
-            self._desktop_palette = QApplication.palette()      # as the desktop gave it, at start-up
-        self._system_dark = appearance.system_prefers_dark() if mode == "system" else False
-        if appearance.effective(mode, self._system_dark) == "dark":
-            palette = appearance.dark_palette()
-        elif mode == "light":
-            palette = QApplication.style().standardPalette()
-        else:
-            palette = self._desktop_palette
-        QApplication.setPalette(palette)
-        self._title_variant = None if mode == "system" else mode
-        for w in QApplication.topLevelWidgets():
-            if self._wants_title_variant(w):
-                set_title_bar_variant(w, self._title_variant)
-        if not getattr(self, "_watching_windows", False):
-            QApplication.instance().installEventFilter(self)   # dialogs opened later, too
-            self._watching_windows = True
-        self.menuBar().setStyleSheet(_MENU_BAR_STYLES[mode])
-        if self.settings.appearance != mode:
-            self.settings.appearance = mode
+    def set_theme(self, key: str):
+        """View ▸ Theme: light, dark or follow the desktop, for the menus, dialogs and title
+        bars (the maps are always dark). The shared ThemeManager does the work, and follows the
+        desktop as it changes."""
+        if key not in self.theme_actions:
+            key = "system"
+        self.theme_actions[key].setChecked(True)
+        if self.theme is not None and self.theme.mode != key:
+            self.theme.set_mode(key)
+        if self.settings.theme != key:
+            self.settings.theme = key
             self.settings.save()
 
-    @staticmethod
-    def _wants_title_variant(w) -> bool:
-        # framed windows only: menus, tooltips and pop-up lists have no title bar
-        return w.isWindow() and w.windowType() in (Qt.WindowType.Window, Qt.WindowType.Dialog)
-
-    def eventFilter(self, obj, e):
-        # Setup, the user guide, message boxes...: the title-bar variant when they first show
-        if (e.type() == e.Type.Show and getattr(self, "_title_variant", None)
-                and isinstance(obj, QWidget) and self._wants_title_variant(obj)):
-            set_title_bar_variant(obj, self._title_variant)
-        return False
-
-    def changeEvent(self, e):
-        # System: the desktop may have gone dark (or light) while we were in the background
-        if (e.type() == e.Type.ActivationChange and self.isActiveWindow()
-                and self.settings.appearance == "system" and hasattr(self, "_system_dark")
-                and appearance.system_prefers_dark() != self._system_dark):
-            self._apply_appearance("system")
-        super().changeEvent(e)
+    def set_on_top(self, on: bool):
+        """View ▸ Always on top: handy for the compact view in a corner of the screen."""
+        geo = self.saveGeometry()
+        self.setWindowFlag(Qt.WindowType.WindowStaysOnTopHint, on)
+        self.restoreGeometry(geo)
+        self.show()
+        if self.settings.always_on_top != on:
+            self.settings.always_on_top = on
+            self.settings.save()
 
     def _apply_greyline(self, on: bool):
         for v in self.views:
@@ -929,7 +900,7 @@ class MainWindow(QMainWindow):
             return
         if not self.wsjtx.listening:
             self.wsjtx_label.setText("  WSJT-X: not listening  ")
-            self.wsjtx_label.setStyleSheet("color: #ff5d5d;")
+            self.wsjtx_label.setStyleSheet(f"color: {ERR_COLOR};")
             self.wsjtx_label.setToolTip(self.wsjtx.state)
             return
         n = len(self.heard.squares())
@@ -1285,10 +1256,10 @@ class MainWindow(QMainWindow):
         self.act_connect.setText("Re&connect" if ok else "&Connect")
         if ok:
             self.conn_label.setText(f"  ● Connected: {self.rotor.description}")
-            self.conn_label.setStyleSheet("color: #3ddc84;")
+            self.conn_label.setStyleSheet(f"color: {OK_COLOR};")
         else:
             self.conn_label.setText("  ○ Not connected")
-            self.conn_label.setStyleSheet("color: #ff5d5d;")
+            self.conn_label.setStyleSheet(f"color: {ERR_COLOR};")
         for v in getattr(self, "displays", []):
             v.set_rotor(v.rotor_az, ok)
         if ok and getattr(self, "_moon_aim", None) is not None:
@@ -1338,7 +1309,7 @@ class MainWindow(QMainWindow):
     # ------------------------------------------------------ session state
     @staticmethod
     def _heard_file() -> Path:
-        return Path(QSettings().fileName()).with_name("heard.json")
+        return Path(Settings.qsettings().fileName()).with_name("heard.json")
 
     def _save_session(self):
         """Window, zoom, Long Path, Track Moon, the last target and the heard squares."""
@@ -1424,16 +1395,22 @@ class MainWindow(QMainWindow):
         super().closeEvent(e)
 
 
-def main():
-    QCoreApplication.setOrganizationName("mp-rotor-control")
-    QCoreApplication.setApplicationName("mp-rotor-control")
-    QApplication.setDesktopFileName("mp-rotor-control")
+def main() -> int:
     app = QApplication(sys.argv)
+    app.setOrganizationName("mp-rotor-control")
+    app.setApplicationName("mp-rotor-control")
+    app.setApplicationDisplayName(APP_NAME)
+    app.setDesktopFileName("mp-rotor-control")
+    icon = QIcon.fromTheme("mp-rotor-control")
+    if icon.isNull():                    # running from the source tree, not installed
+        icon = QIcon(str(ROOT / "data" / "mp-rotor-control.svg"))
+    app.setWindowIcon(icon)
     Settings.migrate_legacy()
-    app.setApplicationDisplayName("MP Rotor Control")
-    if ICON.exists():
-        app.setWindowIcon(QIcon(str(ICON)))
-    w = MainWindow()
+    theme = ThemeManager(app)
+    theme.set_mode(Settings.load().theme)
+    w = MainWindow(theme)
+    if w.settings.always_on_top:
+        w.setWindowFlag(Qt.WindowType.WindowStaysOnTopHint, True)
     w.show()
     return app.exec()
 

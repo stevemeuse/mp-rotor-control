@@ -8,11 +8,12 @@ from PyQt6.QtGui import QColor, QFont, QFontMetrics, QPainter, QPen, QRegularExp
 from PyQt6.QtWidgets import QGridLayout, QHBoxLayout, QLabel, QLineEdit, QWidget
 
 from .basemap import DIM_TEXT, TARGET_COLOR, TEXT_COLOR, PanelButton
+from .style import BAD_COLOR, GOOD_COLOR
 
 #: the A button while automatic positioning is on
-AUTO_COLOR = QColor("#3ddc84")
+AUTO_COLOR = GOOD_COLOR
 
-ERROR_COLOR = QColor("#ff5d5d")
+ERROR_COLOR = BAD_COLOR
 
 def _edit_style(color: QColor) -> str:
     return ("QLineEdit { background: transparent; border: none; padding: 0; color: %s;"

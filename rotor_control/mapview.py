@@ -15,9 +15,9 @@ from PyQt6.QtGui import QColor, QFont, QFontMetrics, QImage, QPainter, QPainterP
 
 from . import geo
 from .basemap import BG_COLOR, SHORT_PATH_COLOR, TARGET_COLOR, TEXT_COLOR, BaseMapView
+from .style import SPACE_COLOR
 
 RING_COLOR = QColor(255, 255, 255, 70)
-SPACE_COLOR = QColor("#1a232c")
 
 MIN_RANGE_RAD = 300.0 / geo.EARTH_RADIUS_KM   # most zoomed-in: 300 km to the edge
 

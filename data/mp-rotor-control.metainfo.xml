@@ -20,6 +20,17 @@
   <launchable type="desktop-id">mp-rotor-control.desktop</launchable>
   <categories><category>HamRadio</category></categories>
   <releases>
+    <release version="1.9.0" date="2026-12-16">
+      <description>
+        <ul>
+          <li>View &gt; Theme (System, Light or Dark) replaces View &gt; Appearance, as in MP Power Meter and MP Rig Display. System now follows the desktop as soon as it switches between light and dark. Your old choice carries over.</li>
+          <li>New View &gt; Always on top, remembered between runs: handy with the compact view.</li>
+          <li>Main &gt; Exit is now Main &gt; Quit (Ctrl+Q). Connect / Reconnect also has Ctrl+Shift+R, as in the other MP programs; Ctrl+K still works.</li>
+          <li>The grey hint text in Setup stays readable in the dark theme.</li>
+          <li>mp-rotor-control --help.</li>
+        </ul>
+      </description>
+    </release>
     <release version="1.8.10" date="2026-12-16">
       <description>
         <ul>
