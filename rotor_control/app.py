@@ -209,8 +209,7 @@ class MainWindow(QMainWindow):
         self._apply_wsjtx()
 
         self._restore_session()
-        if self._qrz_window_on():
-            QTimer.singleShot(0, lambda: self._apply_qrz_window(True))   # after the main window
+        # the QRZ.com window, if on, waits for the first callsign lookup to open
 
         if not self.settings.grid:
             QTimer.singleShot(300, self.open_setup)
@@ -535,7 +534,7 @@ class MainWindow(QMainWindow):
         self._apply_lookup_sources()
         self._update_qrz_action()
         if self._qrz_window_on() and not self.qrz_window.isVisible():
-            self._apply_qrz_window(True)
+            self._apply_qrz_window(True, announce=False)
         for v in self.views:
             v.set_units(self.settings.units)
         self._apply_beamwidth()
@@ -956,6 +955,7 @@ class MainWindow(QMainWindow):
         self._qrz_seen = False
         if self._qrz_window_on():
             self.qrz_window.show_lookup(call)
+            self._reveal_qrz_window()               # first lookup: the window opens now
         self.statusBar().showMessage(f"Looking up {call}…", 15000)
         self._call_rid = self.callsigns.lookup(call, interactive)
         return True
@@ -1002,18 +1002,28 @@ class MainWindow(QMainWindow):
         if not has:
             self.qrz_window.hide()
 
-    def _apply_qrz_window(self, on: bool):
+    def _apply_qrz_window(self, on: bool, announce: bool = True):
+        """The View option. Turned on, the window opens only once there is something to show:
+        the last lookup's result, else at the next lookup (`announce` says so in the status bar)."""
         if not (on and self.settings.qrz_user.strip()):
             self.qrz_window.hide()
             return
+        if self._qrz_last is None:
+            if announce:
+                self.statusBar().showMessage("The QRZ.com window opens with your next callsign lookup", 8000)
+            return
+        self._show_qrz(*self._qrz_last)
+        self._reveal_qrz_window()
+
+    def _reveal_qrz_window(self):
+        """Show the window (where it was last time, the first time round), without taking focus."""
         if not self._qrz_geometry_restored:
             self._qrz_geometry_restored = True
             if self.settings.qrz_window_geometry:
                 saved = self.settings.qrz_window_geometry.encode("ascii")
                 self.qrz_window.restoreGeometry(QByteArray.fromBase64(saved))
-        if self._qrz_last is not None:
-            self._show_qrz(*self._qrz_last)
-        self.qrz_window.show()
+        if not self.qrz_window.isVisible():
+            self.qrz_window.show()
 
     def _show_qrz(self, rec, error: str, call: str):
         self.qrz_window.show_record(rec, error, call, self._station(), self.settings.units)

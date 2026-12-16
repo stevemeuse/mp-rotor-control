@@ -1,5 +1,5 @@
 Name:           mp-rotor-control
-Version:        1.8.5
+Version:        1.8.6
 Release:        1%{?dist}
 Summary:        Antenna rotor control on a great-circle world map
 License:        GPL-3.0-or-later AND LicenseRef-Public-Domain
@@ -54,6 +54,9 @@ make install DESTDIR=%{buildroot} PREFIX=%{_prefix} PYTHON=%{__python3}
 %{_mandir}/man1/%{name}.1*
 
 %changelog
+* Wed Dec 16 2026 Steve Meuse (N1JFU) <stevemeuse@users.noreply.github.com> - 1.8.6-1
+- The QRZ.com details window no longer opens empty: with the option on, it waits for the first callsign lookup (at start-up too), then opens with it.
+
 * Wed Dec 16 2026 Steve Meuse (N1JFU) <stevemeuse@users.noreply.github.com> - 1.8.5-1
 - Compact view: the Call and Grid values are shown in light blue (the target colour); their labels stay grey.
 

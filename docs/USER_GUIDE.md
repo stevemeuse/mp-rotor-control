@@ -134,8 +134,9 @@ dark style. After each callsign lookup it shows everything QRZ.com returned:
   and aliases, QSL manager, **LoTW / eQSL / paper QSL**, time zone, and more. Only the
   fields QRZ has are shown.
 
-It is one window, updated by each lookup, and it doesn't take the keyboard focus from the
-main window. Close it, or untick the option, to turn it off. Its size and position are
+The window opens with the first callsign lookup after you turn the option on (or after
+the program starts), never empty. It is one window, updated by each lookup, and it doesn't
+take the keyboard focus from the main window. Close it, or untick the option, to turn it off. Its size and position are
 remembered. Without a QRZ.com XML subscription, QRZ gives only the name and country, and
 the window says so. The option is greyed out until a QRZ.com username is set in
 **Main ▸ Setup… ▸ Callsign lookup**.

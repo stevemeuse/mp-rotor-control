@@ -20,6 +20,13 @@
   <launchable type="desktop-id">mp-rotor-control.desktop</launchable>
   <categories><category>HamRadio</category></categories>
   <releases>
+    <release version="1.8.6" date="2026-12-16">
+      <description>
+        <ul>
+          <li>The QRZ.com details window no longer opens empty: with the option on, it waits for the first callsign lookup (at start-up too), then opens with it.</li>
+        </ul>
+      </description>
+    </release>
     <release version="1.8.5" date="2026-12-16">
       <description>
         <ul>
