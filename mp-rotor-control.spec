@@ -55,6 +55,8 @@ make install DESTDIR=%{buildroot} PREFIX=%{_prefix} PYTHON=%{__python3}
 
 %changelog
 * Wed Dec 16 2026 Steve Meuse (N1JFU) <stevemeuse@users.noreply.github.com> - 1.8.10-1
+- Release 1.8.10, bringing together 1.8.7 to 1.8.10:
+- View > Appearance: System (the default, the desktop's own look), Dark or Light. Dark gives dark title bars on X11 (honoured by GNOME, Cinnamon and other Mutter-based desktops) and a menu bar in the maps' colour; Light the light variants. The choice is saved.
 - View > Appearance now covers the whole program: in Dark, or in System when the desktop is in dark mode, menus, Setup, the user guide and dialogs are dark too, with dark title bars on every window.
 
 * Wed Dec 16 2026 Steve Meuse (N1JFU) <stevemeuse@users.noreply.github.com> - 1.8.9-1
