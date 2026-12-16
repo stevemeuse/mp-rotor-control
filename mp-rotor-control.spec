@@ -1,5 +1,5 @@
 Name:           mp-rotor-control
-Version:        1.7.8
+Version:        1.7.9
 Release:        1%{?dist}
 Summary:        Antenna rotor control on a great-circle world map
 License:        GPL-3.0-or-later AND LicenseRef-Public-Domain
@@ -54,6 +54,9 @@ make install DESTDIR=%{buildroot} PREFIX=%{_prefix} PYTHON=%{__python3}
 %{_mandir}/man1/%{name}.1*
 
 %changelog
+* Wed Dec 16 2026 Steve Meuse (N1JFU) <stevemeuse@users.noreply.github.com> - 1.7.9-1
+- Automatic positioning: each station selected in WSJT-X or JTDX is now looked up first (filling the QRZ.com window), and the antenna turns once, when the answer is in: the lookup's grid if it lies inside WSJT-X's square, otherwise WSJT-X's. Previously the call and the grid that WSJT-X sends a moment apart could turn the antenna twice, and a QRZ password prompt could pop up, perhaps behind WSJT-X, and hold everything up. Lookups started by WSJT-X now never ask for a password.
+
 * Wed Dec 16 2026 Steve Meuse (N1JFU) <stevemeuse@users.noreply.github.com> - 1.7.8-1
 - View > QRZ.com details window: with QRZ.com set up, each callsign lookup shows everything QRZ returned in a second window in the maps' dark style: the operator's photo, name, address, links to the QRZ page, email and website, bearing and distance, zones, licence, QSL (LoTW, eQSL, paper) and more.
 

@@ -140,5 +140,26 @@ class FileTests(unittest.TestCase):
         self.assertIsNone(db.lookup("9X1X"))
 
 
+
+
+class NonInteractiveLookupTests(unittest.TestCase):
+    def test_wsjtx_lookups_never_ask_for_a_password(self):
+        import os
+        os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+        from PyQt6.QtCore import QCoreApplication, QEventLoop, QTimer
+        app = QCoreApplication.instance() or QCoreApplication([])  # noqa: F841
+        asked = []
+        lk = cs.CallsignLookup(lambda service, user, interactive: asked.append(interactive) or None)
+        lk.sources = cs.Sources(qrz_user="someone", use_callook=False, use_cty=False)
+        got = []
+        loop = QEventLoop()
+        lk.finished.connect(lambda rid, info, notes: (got.append(notes), loop.quit()))
+        lk.lookup("W1AW", interactive=False)
+        QTimer.singleShot(2000, loop.quit)
+        loop.exec()
+        self.assertEqual(asked, [False])
+        self.assertIn("skipped, no saved password", got[0])
+
+
 if __name__ == "__main__":
     unittest.main()

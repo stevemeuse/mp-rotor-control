@@ -314,8 +314,9 @@ class Sources:
 
 
 class _Job:
-    def __init__(self, rid: int, call: str, steps: list):
+    def __init__(self, rid: int, call: str, steps: list, interactive: bool = True):
         self.rid, self.call, self.steps = rid, call, steps
+        self.interactive = interactive            # may ask the user for a password
         self.partial: CallInfo | None = None      # names etc. from a source with no grid
         self.notes: list[str] = []                # why sources didn't help, for the status bar
         self.retried = False
@@ -332,7 +333,8 @@ class CallsignLookup(QObject):
     qrzRecord = pyqtSignal(int, object, str)
 
     def __init__(self, password: Callable[[str, str], str | None], parent=None):
-        """password(service, user) gives the password for "qrz" / "hamqth", or None."""
+        """password(service, user, interactive) gives the password for "qrz" / "hamqth", or
+        None; it may ask the user only when interactive is True."""
         super().__init__(parent)
         self._password = password
         self._net = QNetworkAccessManager(self)
@@ -348,7 +350,9 @@ class CallsignLookup(QObject):
         self._net.finished.connect(self._reply_done)
 
     # ---------------------------------------------------------- public
-    def lookup(self, call: str) -> int:
+    def lookup(self, call: str, interactive: bool = True) -> int:
+        """Start looking `call` up. interactive=False (e.g. for WSJT-X selections) never asks
+        for a password: a service without a saved one is skipped."""
         self._rid += 1
         s = self.sources
         steps = []
@@ -364,7 +368,7 @@ class CallsignLookup(QObject):
             steps.append(self._cty_step)
         if any(p in _MARITIME for p in call.split("/")):
             steps = []                               # at sea or in the air: no address will do
-        job = _Job(self._rid, call, steps)
+        job = _Job(self._rid, call, steps, interactive)
         if not steps and any(p in _MARITIME for p in call.split("/")):
             job.notes.append("maritime or aeronautical mobile, so no fixed location")
         # start on the next turn of the event loop, so even an instant answer (a local file)
@@ -479,10 +483,11 @@ class CallsignLookup(QObject):
         user = self.sources.qrz_user
         key = self._keys.get("qrz")
         if not key:
-            pw = self._password("qrz", user)
+            pw = self._password("qrz", user, job.interactive)
             if not pw:
-                self.qrzRecord.emit(job.rid, None, "no QRZ.com password")
-                self._step_done(job, None, "QRZ.com: no password")
+                why = "no password" if job.interactive else "skipped, no saved password"
+                self.qrzRecord.emit(job.rid, None, why)
+                self._step_done(job, None, f"QRZ.com: {why}")
                 return
 
             def logged_in(data: bytes):
@@ -517,9 +522,10 @@ class CallsignLookup(QObject):
         user = self.sources.hamqth_user
         sid = self._keys.get("hamqth")
         if not sid:
-            pw = self._password("hamqth", user)
+            pw = self._password("hamqth", user, job.interactive)
             if not pw:
-                self._step_done(job, None, "HamQTH: no password")
+                self._step_done(job, None, "HamQTH: " + ("no password" if job.interactive
+                                                          else "skipped, no saved password"))
                 return
 
             def logged_in(data: bytes):

@@ -163,6 +163,9 @@ class MainWindow(QMainWindow):
         self._qrz_seen = False          # the current lookup got an answer from QRZ.com
         self._qrz_geometry_restored = False
         self._call_rid = 0              # the lookup whose answer we're waiting for
+        #: the WSJT-X / JTDX selection being followed (A on): call, grid, client, lookup id,
+        #: and the lookup's answer once it's in (None until then)
+        self._dx: dict | None = None
         self._call_via = ""             # who asked for it, e.g. "via WSJT-X"
         self._apply_lookup_sources()
 
@@ -923,19 +926,23 @@ class MainWindow(QMainWindow):
         self.controls.call_field.set_error(on)
         self.compact.call_field.set_error(on)
 
-    def turn_to_call(self, call: str | None = None, via: str = ""):
-        """The Call box (Enter or Turn), or WSJT-X with no grid: look the callsign up, then
-        turn to its grid square. `via` says who asked, e.g. "via JTDX"."""
+    def _lookup_configured(self) -> bool:
+        src = self.callsigns.sources
+        return bool(src.qrz_user or src.hamqth_user or src.use_callook or src.call3_file or src.use_cty)
+
+    def turn_to_call(self, call: str | None = None, via: str = "", interactive: bool = True) -> bool:
+        """The Call box (Enter or Turn), or a WSJT-X selection: look the callsign up, then
+        turn to its grid square. `via` says who asked, e.g. "(selected in JTDX)". Returns
+        whether a lookup started."""
         call = callsign.normalize_call(self.call_box.text() if call is None else call)
         if not callsign.is_plausible_call(call):
             self._set_call_error(True)
             self.statusBar().showMessage(f"'{call}' doesn't look like a callsign", 8000)
-            return
-        src = self.callsigns.sources
-        if not (src.qrz_user or src.hamqth_user or src.use_callook or src.call3_file or src.use_cty):
+            return False
+        if not self._lookup_configured():
             self.statusBar().showMessage("No callsign lookup is set up: see Main ▸ Setup… ▸ Callsign lookup",
                                          10000)
-            return
+            return False
         self._set_call_error(False)
         self.call_box.setText(call)
         self._call_via = via
@@ -943,7 +950,8 @@ class MainWindow(QMainWindow):
         if self._qrz_window_on():
             self.qrz_window.show_lookup(call)
         self.statusBar().showMessage(f"Looking up {call}…", 15000)
-        self._call_rid = self.callsigns.lookup(call)
+        self._call_rid = self.callsigns.lookup(call, interactive)
+        return True
 
     def _on_call_found(self, rid: int, info, notes: str):
         if rid != self._call_rid:
@@ -953,6 +961,11 @@ class MainWindow(QMainWindow):
             why = "; ".join(n for n in notes.split("; ") if n.startswith("QRZ")) or notes
             self._qrz_last = (None, why.removeprefix("QRZ.com: ") or "no answer", self.call_box.text())
             self.qrz_window.show_record(*self._qrz_last)
+        if self._dx is not None and self._dx["rid"] == rid:
+            self._dx["info"] = info
+            self._dx["notes"] = notes
+            self._aim_dx()
+            return
         call = self.call_box.text()
         if info is None:
             self._set_call_error(True)
@@ -1002,14 +1015,19 @@ class MainWindow(QMainWindow):
         if rid != self._call_rid:
             return
         self._qrz_seen = True
+        if error.startswith("skipped"):
+            error += (": enter it once by looking up a call in the Call box"
+                      + ("" if credentials.keyring_available()
+                         else ", and install python3-keyring to keep it between sessions"))
         self._qrz_last = (rec, error, self.call_box.text())
         if self._qrz_window_on():
             self._show_qrz(*self._qrz_last)
 
-    def _password_for(self, service: str, user: str) -> str | None:
-        """The password for a lookup service: from the keyring or this session, else ask."""
+    def _password_for(self, service: str, user: str, interactive: bool = True) -> str | None:
+        """The password for a lookup service: from the keyring or this session, else ask
+        (only for lookups the user started: never in the middle of a WSJT-X selection)."""
         pw = credentials.get_password(service, user)
-        if pw:
+        if pw or not interactive:
             return pw
         name = {"qrz": "QRZ.com", "hamqth": "HamQTH"}.get(service, service)
         text, ok = QInputDialog.getText(self, f"{name} password", f"{name} password for {user}:",
@@ -1046,14 +1064,74 @@ class MainWindow(QMainWindow):
                                          "WSJT-X or JTDX to turn to it", 10000)
 
     def _on_dx_selected(self, client: str, call: str, grid: str):
-        """WSJT-X / JTDX changed its DX Call or DX Grid (a decode was double-clicked)."""
+        """WSJT-X / JTDX changed its DX Call or DX Grid (a decode was double-clicked).
+
+        The callsign is looked up first (filling the QRZ.com window), and the antenna turns
+        when the answer is in. WSJT-X often sends the call on its own and the grid a moment
+        later: a grid arriving for the call being looked up is only noted."""
         if not self.controls.auto.isChecked() or not call:
             return
-        if geo.is_valid_grid(grid):
-            self._aim_at_grid(grid, f"{call} via {client}")
+        call = callsign.normalize_call(call)
+        grid = geo.normalize_grid(grid) if geo.is_valid_grid(grid) else ""
+        dx = self._dx
+        if dx is not None and dx["call"] == call and dx["rid"] == self._call_rid:
+            if grid and grid != dx["grid"]:
+                dx["grid"], dx["client"] = grid, client
+                if dx["info"] is not None or dx["done"]:
+                    self._aim_dx()               # the answer was already in: decide again
+            return
+        if not (self._lookup_configured() and callsign.is_plausible_call(call)):
+            self._dx = None
+            if grid:
+                self._aim_at_grid(grid, f"{call} via {client}")
+            else:
+                self.statusBar().showMessage(f"{client}: {call} selected, but there's no grid square for it "
+                                             f"and no callsign lookup set up; the antenna stays put", 10000)
+            return
+        self._dx = {"call": call, "grid": grid, "client": client, "rid": 0, "info": None, "notes": "",
+                    "done": False, "aimed": None}
+        if self.turn_to_call(call, via=f"(selected in {client})", interactive=False):
+            self._dx["rid"] = self._call_rid
         else:
-            # no grid in the decode yet: look the callsign up instead
-            self.turn_to_call(call, via=f"(selected in {client})")
+            self._dx = None
+
+    def _aim_dx(self):
+        """Turn to the station selected in WSJT-X, now that the lookup has answered. The
+        lookup's grid is used when it lies inside the square WSJT-X reports (it is usually
+        more precise); when they disagree the station is probably away from home, so
+        WSJT-X's square wins. Without a grid from either, the country's middle will do."""
+        dx = self._dx
+        dx["done"] = True
+        info, w, call, client = dx["info"], dx["grid"], dx["call"], dx["client"]
+        via = f"(selected in {client})"
+        precise = info is not None and not info.approximate and info.grid
+        if precise and (not w or info.grid[:4].upper() == w[:4].upper()):
+            target = ("grid", info.grid, f"{info.describe()} {via}")
+        elif w:
+            if precise:
+                who = f"{call} via {client} (WSJT-X has {w}; {info.source} has {info.grid}, so likely portable)"
+            else:
+                who = f"{call} via {client}"
+            target = ("grid", w, who)
+        elif info is not None and info.approximate:
+            target = ("country", info, via)
+        else:
+            self._set_call_error(True)
+            self.statusBar().showMessage(f"{call}: no grid square from {client} or the callsign lookup"
+                                         + (f" ({dx['notes']})" if dx["notes"] else "")
+                                         + "; the antenna stays put", 15000)
+            return
+        key = target[1] if target[0] == "grid" else ("country", info.country)
+        if key == dx["aimed"]:
+            return                                  # a late grid that changes nothing
+        dx["aimed"] = key
+        if target[0] == "grid":
+            self._aim_at_grid(target[1], target[2])
+        else:
+            self.grid_box.clear()
+            name = f", {info.name}" if info.name else ""
+            self._aim_at_point(info.lat, info.lon, f"middle of {info.country}",
+                               f"{info.call}{name} (country only, via {info.source}) {via}")
 
     def park(self):
         """The P button / Ctrl+P: turn to the parking direction (always the heading itself,

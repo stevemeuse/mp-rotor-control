@@ -210,10 +210,21 @@ as if you had clicked the map. Typing a call and grid into WSJT-X, or pressing i
   above). Without it the button won't stay on, and the status bar says why.
 * Turning A on aims straight away at the station already selected, if there is one. A stays
   on, or off, the next time you start the program.
-* The antenna only turns when the selection **changes**. If WSJT-X has no grid for the
-  station (a reply such as `N1JFU K1ABC -12` doesn't carry one), the callsign is looked up
-  instead, as if you had typed it in the **Call** box (see
-  [Callsign lookup](#callsign-lookup)).
+* The antenna only turns when the selection **changes**.
+* With a callsign lookup set up (see [Callsign lookup](#callsign-lookup)), each selected
+  station is **looked up first**, which also fills the QRZ.com window. The antenna turns
+  once the answer is in:
+  * a lookup grid inside the square WSJT-X reports is used, since it is usually more
+    precise than FT8's 4 characters;
+  * if they disagree, WSJT-X's square wins, since the station is probably away from home.
+    The status bar shows both.
+  * With no grid from the lookup, WSJT-X's is used. With no grid from either, the antenna
+    points at the middle of the station's country.
+  WSJT-X often sends the call first and the grid a moment later; the antenna still turns
+  only once.
+* Lookups started by WSJT-X never ask for a password. A service whose password isn't saved
+  is skipped, and the status bar and QRZ.com window say so. Look up any call in the
+  **Call** box once to enter it for the session, or install `python3-keyring` to keep it.
 * Grids from FT8 and FT4 are 4 characters (about 150 × 110 km), which is plenty for DX
   but can be several degrees out for nearby stations.
 * **Long Path** applies: with it on, the antenna goes to the long path to the station.

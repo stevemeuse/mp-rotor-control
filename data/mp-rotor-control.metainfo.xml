@@ -20,6 +20,13 @@
   <launchable type="desktop-id">mp-rotor-control.desktop</launchable>
   <categories><category>HamRadio</category></categories>
   <releases>
+    <release version="1.7.9" date="2026-12-16">
+      <description>
+        <ul>
+          <li>Automatic positioning: each station selected in WSJT-X or JTDX is now looked up first (filling the QRZ.com window), and the antenna turns once, when the answer is in: the lookup's grid if it lies inside WSJT-X's square, otherwise WSJT-X's. Previously the call and the grid that WSJT-X sends a moment apart could turn the antenna twice, and a QRZ password prompt could pop up, perhaps behind WSJT-X, and hold everything up. Lookups started by WSJT-X now never ask for a password.</li>
+        </ul>
+      </description>
+    </release>
     <release version="1.7.8" date="2026-12-16">
       <description>
         <ul>
