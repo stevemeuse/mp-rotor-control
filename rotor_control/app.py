@@ -17,6 +17,7 @@ from PyQt6.QtWidgets import (QApplication, QDialog, QInputDialog, QLabel, QLineE
 
 from . import __author__, __url__, __version__, aurora, callsign, credentials, geo, hamlib, maps, tropo, wsjtx
 from .mapview import WorldView
+from .basemap import BG_COLOR
 from .compactview import CompactView
 from .qrzwindow import QrzWindow
 from .controlpanel import ControlPanel
@@ -71,8 +72,9 @@ class StatusBar(QStatusBar):
 
     def __init__(self, parent=None):
         super().__init__(parent)
-        # Black like the maps above it; labels that set no colour of their own get light text.
-        self.setStyleSheet("QStatusBar { background: #000000; color: #e8eef2; }"
+        # The maps' background colour, so the bar runs on from the map without a seam;
+        # labels that set no colour of their own get light text.
+        self.setStyleSheet(f"QStatusBar {{ background: {BG_COLOR.name()}; color: #e8eef2; }}"
                            "QStatusBar::item { border: none; }"
                            "QStatusBar QLabel { color: #e8eef2; }")
         self._msg = StatusLabel()          # long messages are cut, never widen the window

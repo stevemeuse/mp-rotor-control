@@ -20,6 +20,13 @@
   <launchable type="desktop-id">mp-rotor-control.desktop</launchable>
   <categories><category>HamRadio</category></categories>
   <releases>
+    <release version="1.8.2" date="2026-12-16">
+      <description>
+        <ul>
+          <li>The status bar now has the same dark background as the maps instead of black.</li>
+        </ul>
+      </description>
+    </release>
     <release version="1.8.1" date="2026-12-16">
       <description>
         <ul>
