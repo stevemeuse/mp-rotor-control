@@ -234,8 +234,8 @@ as if you had clicked the map. Typing a call and grid into WSJT-X, or pressing i
 
 ## Views
 
-**View ▸ Theme** sets the look of everything around the maps: menus, Setup, the user
-guide, message boxes and the title bars. The maps are dark whatever you choose. The other
+**View ▸ Theme** (or **Theme** under Appearance on Setup's first page) sets the look of
+everything around the maps: menus, Setup, the user guide, message boxes and the title bars. The maps are dark whatever you choose. The other
 MP programs (MP Power Meter, MP Rig Display) have the same menu and behave the same way.
 
 * **System** (the default): follows your desktop's light or dark setting (its dark-style
@@ -254,6 +254,10 @@ Settings saved by versions before 1.9.0 under View ▸ Appearance carry over.
 
 **View ▸ Always on top** keeps the window above other windows, handy with the compact
 view in a corner of the screen. It is remembered between runs.
+
+**Right-click** anywhere on a map or the compact view for **Views**, **Always on top** and
+**Setup…**. On a map these come after the menu's **Turn to short path** and **Turn to
+long path** for the place you clicked.
 
 Choose a view from the **View** menu:
 

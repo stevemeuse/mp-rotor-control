@@ -18,7 +18,8 @@ from PyQt6.QtGui import (QColor, QFont, QFontMetrics, QImage, QPainter, QPen, QP
                          QTransform)
 
 from . import geo
-from .basemap import BG_COLOR, SHORT_PATH_COLOR, STATION_COLOR, TARGET_COLOR, BaseMapView
+from .basemap import SHORT_PATH_COLOR, STATION_COLOR, TARGET_COLOR, BaseMapView
+from .style import BG_COLOR
 from .maps import OCEAN
 from .regions import Region
 
@@ -166,7 +167,8 @@ class RegionView(BaseMapView):
 
     def _fit_ppd(self) -> float:
         r = self.region
-        return min(self.width() / ((r.lon_max - r.lon_min) * self.kx), self.height() / (r.lat_max - r.lat_min))
+        return min(self.width() / ((r.lon_max - r.lon_min) * self.kx),
+                   self.height() / (r.lat_max - r.lat_min))
 
     def zoom_limits(self) -> tuple[bool, bool]:
         return self.ppd < MAX_PX_PER_DEG * 0.9999, self.ppd > self._fit_ppd() * 0.5001
@@ -446,7 +448,8 @@ class RegionView(BaseMapView):
         brg = geo.bearing_grid(self.lat0, self.lon0, lat, lon)
         inside = valid & (np.abs((brg - self.rotor_az + 180.0) % 360.0 - 180.0) <= self.beamwidth / 2.0)
         a = np.where(inside, np.uint32(40), np.uint32(0))
-        r, g, b = (np.uint32(c) * a // 255 for c in (color.red(), color.green(), color.blue()))  # premultiplied
+        # premultiplied
+        r, g, b = (np.uint32(c) * a // 255 for c in (color.red(), color.green(), color.blue()))
         argb = np.ascontiguousarray((a << 24) | (r << 16) | (g << 8) | b)
         return QImage(argb.tobytes(), nx, ny, nx * 4, QImage.Format.Format_ARGB32_Premultiplied).copy()
 

@@ -69,5 +69,79 @@ class WindowThemeTests(unittest.TestCase):
         self.assertEqual(keys, ["Ctrl+Shift+R", "Ctrl+K"])
 
 
+
+class SetupAndMenuTests(unittest.TestCase):
+    """Setup's Theme choice, the right-click window items and Help ▸ User guide."""
+
+    @classmethod
+    def setUpClass(cls):
+        q = Settings.qsettings()
+        q.clear()
+        q.sync()
+        Settings(grid="FN42la", auto_connect=False).save()
+        cls.theme = ThemeManager(app)
+        cls.theme.set_mode("light")
+        cls.w = MainWindow(cls.theme)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.theme.set_mode("light")
+        cls.w.close()
+        cls.w.deleteLater()
+        settle()
+
+    def test_setup_theme_matches_the_menu_and_applies(self):
+        from unittest import mock
+
+        from rotor_control import app as app_module
+        from rotor_control.setup_dialog import SetupDialog
+        self.w.set_theme("dark")
+        dlg = SetupDialog(self.w.settings, self.w)
+        self.assertEqual(dlg.theme.currentData(), "dark")
+        dlg.close()
+
+        def choose_light(dialog):
+            dialog.theme.setCurrentIndex(dialog.theme.findData("light"))
+            dialog._accept()
+            return True
+        with mock.patch.object(app_module.SetupDialog, "exec", choose_light), \
+                mock.patch.object(self.w, "connect_rotor"):
+            self.w.open_setup()
+        self.assertEqual(self.w.settings.theme, "light")
+        self.assertEqual(self.theme.mode, "light")
+        self.assertTrue(self.w.theme_actions["light"].isChecked())
+        self.assertFalse(is_dark(app.palette()))
+
+    def test_right_click_window_items(self):
+        from PyQt6.QtWidgets import QMenu
+        menu = QMenu()
+        self.w._add_window_items(menu)
+        texts = [a.text().replace("&", "") for a in menu.actions()]
+        self.assertEqual(texts, ["Views", "Always on top", "Setup…"])
+        views = menu.actions()[0].menu().actions()
+        self.assertEqual(views, list(self.w.view_actions.values()))
+        self.assertIs(menu.actions()[1], self.w.act_top)
+        for v in self.w.views:
+            self.assertEqual(v.window_menu, self.w._add_window_items)
+
+    def test_f1_opens_the_user_guide(self):
+        from PyQt6.QtGui import QKeySequence
+        from PyQt6.QtWidgets import QTextBrowser
+        guide = self.menu_action("Help", "User guide")
+        self.assertEqual(guide.shortcut(), QKeySequence(QKeySequence.StandardKey.HelpContents))
+        guide.trigger()
+        dlg = self.w._mp_user_guide
+        self.assertIn("MP Rotor Control", dlg.findChild(QTextBrowser).toPlainText())
+        dlg.close()
+
+    def menu_action(self, menu_title, text):
+        for a in self.w.menuBar().actions():
+            if a.text().replace("&", "") == menu_title:
+                for b in a.menu().actions():
+                    if b.text().replace("&", "") == text:
+                        return b
+        self.fail(f"no {menu_title} ▸ {text}")
+
+
 if __name__ == "__main__":
     unittest.main()

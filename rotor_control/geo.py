@@ -283,11 +283,11 @@ def moon_az_el(lat: float, lon: float, unix_time: float) -> tuple[float, float]:
     on the Earth's surface. Topocentric: it allows for the observer being one Earth
     radius off the centre, which moves the moon by up to a degree. No refraction."""
     mx, my, mz = _moon_vector(unix_time)
-    p, l = math.radians(lat), math.radians(lon)
-    ox, oy, oz = math.cos(p) * math.cos(l), math.cos(p) * math.sin(l), math.sin(p)
+    p, lam = math.radians(lat), math.radians(lon)
+    ox, oy, oz = math.cos(p) * math.cos(lam), math.cos(p) * math.sin(lam), math.sin(p)
     x, y, z = mx - ox, my - oy, mz - oz
-    east = -math.sin(l) * x + math.cos(l) * y
-    north = -math.sin(p) * math.cos(l) * x - math.sin(p) * math.sin(l) * y + math.cos(p) * z
+    east = -math.sin(lam) * x + math.cos(lam) * y
+    north = -math.sin(p) * math.cos(lam) * x - math.sin(p) * math.sin(lam) * y + math.cos(p) * z
     up = ox * x + oy * y + oz * z
     az = (math.degrees(math.atan2(east, north)) + 360.0) % 360.0
     return az, math.degrees(math.atan2(up, math.hypot(east, north)))

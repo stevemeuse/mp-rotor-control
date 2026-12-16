@@ -14,8 +14,8 @@ from PyQt6.QtCore import QPointF, QRectF, Qt, QTimer
 from PyQt6.QtGui import QColor, QFont, QFontMetrics, QImage, QPainter, QPainterPath, QPen, QPolygonF
 
 from . import geo
-from .basemap import BG_COLOR, SHORT_PATH_COLOR, TARGET_COLOR, TEXT_COLOR, BaseMapView
-from .style import SPACE_COLOR
+from .basemap import SHORT_PATH_COLOR, TARGET_COLOR, TEXT_COLOR, BaseMapView
+from .style import BG_COLOR, SPACE_COLOR
 
 RING_COLOR = QColor(255, 255, 255, 70)
 
@@ -229,8 +229,10 @@ class WorldView(BaseMapView):
         # Each 2°x1° square, projected: sample its edges so the shape bends correctly.
         steps = [i / 4.0 for i in range(4)]
         for _sq, lon, lat, fill, pen in self.heard_squares():
-            edge = ([(lat, lon + 2.0 * f) for f in steps] + [(lat + f, lon + 2.0) for f in steps]
-                    + [(lat + 1.0, lon + 2.0 - 2.0 * f) for f in steps] + [(lat + 1.0 - f, lon) for f in steps])
+            edge = ([(lat, lon + 2.0 * f) for f in steps]
+                    + [(lat + f, lon + 2.0) for f in steps]
+                    + [(lat + 1.0, lon + 2.0 - 2.0 * f) for f in steps]
+                    + [(lat + 1.0 - f, lon) for f in steps])
             pts = [self.geo_to_screen(a, b) for a, b in edge]
             if any(pt is None for pt in pts):
                 continue                    # (partly) outside the zoomed range

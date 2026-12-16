@@ -19,7 +19,7 @@ import os
 from dataclasses import dataclass
 from pathlib import Path
 
-from PyQt6.QtCore import QPointF, QStandardPaths, Qt
+from PyQt6.QtCore import QPointF, QRectF, QStandardPaths, Qt
 from PyQt6.QtGui import QColor, QImage, QPainter, QPainterPath, QPen, QTransform
 
 PACKAGE_MAP_DIR = Path(__file__).resolve().parent.parent / "maps"
@@ -37,7 +37,8 @@ def user_map_dir() -> Path:
 
 
 def system_map_dirs() -> list[Path]:
-    dirs = [PACKAGE_MAP_DIR, Path("/usr/share/mp-rotor-control/maps"), Path("/usr/local/share/mp-rotor-control/maps")]
+    dirs = [PACKAGE_MAP_DIR, Path("/usr/share/mp-rotor-control/maps"),
+            Path("/usr/local/share/mp-rotor-control/maps")]
     legacy = Path(QStandardPaths.writableLocation(QStandardPaths.StandardLocation.GenericDataLocation)) \
         / "rotor-control" / "maps"           # folder used before the rename to MP Rotor Control
     return dirs + [legacy, user_map_dir()]

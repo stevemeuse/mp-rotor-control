@@ -513,7 +513,8 @@ class CallsignLookup(QObject):
             if info is None:
                 self._step_done(job, None, "QRZ.com: " + (err or "not found"))
                 return
-            note = "" if info.grid else "QRZ.com has no grid square for it (grids need a QRZ XML subscription)"
+            note = ("" if info.grid
+                    else "QRZ.com has no grid square for it (grids need a QRZ XML subscription)")
             self._step_done(job, info, note)
         self._get(self._url(QRZ_URL, s=key, callsign=home_call(job.call)), job, "QRZ.com", got)
 

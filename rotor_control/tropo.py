@@ -139,7 +139,8 @@ def parse_gfs(data: bytes) -> TropoMap:
         raise ValueError(str(e)) from None
     y, mo, d, hh, mi = f.ref_time
     run = datetime(y, mo, d, hh, mi, tzinfo=timezone.utc)
-    return TropoMap(grid, f.lat0, f.lon0, f.dlat, f.dlon, run, run + timedelta(hours=f.forecast_hours), time.time())
+    return TropoMap(grid, f.lat0, f.lon0, f.dlat, f.dlon, run, run + timedelta(hours=f.forecast_hours),
+                    time.time())
 
 
 # ------------------------------------------------------------ which file

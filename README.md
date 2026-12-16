@@ -4,6 +4,9 @@
 
 Introducing MP Rotor Control, a rotor control program intended to run on Linux (but is portable to other systems).
 
+*Part of the MP series: [MP Rotor Control](https://github.com/stevemeuse/mp-rotor-control), [MP Power Meter](https://github.com/stevemeuse/mp-power-meter),
+[MP Rig Display](https://github.com/stevemeuse/mp-rig-display). Shared code and style: [mp-common](https://github.com/stevemeuse/mp-common).*
+
 I wasn't impressed with anything I found available for Linux so started down the path of building my own. All of the development work was through Claude code, so buyer beware. 
 
 The application is built off of Python and QT6, so in theory is portable to MacOS and Windows, buut that has not been tested yet. 

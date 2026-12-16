@@ -73,7 +73,8 @@ class RotorRangeTests(unittest.TestCase):
         self.assertEqual(azimuth_for_rotor(90, caps), 90)
 
     def test_caps_parse(self):
-        caps = caps_from_dump("Serial speed:\t\t4800..4800 bauds\nMin Azimuth:\t\t0.00\nMax Azimuth:\t\t359.90\n")
+        caps = caps_from_dump("Serial speed:\t\t4800..4800 bauds\n"
+                              "Min Azimuth:\t\t0.00\nMax Azimuth:\t\t359.90\n")
         self.assertEqual((caps.min_az, caps.max_az, caps.min_baud, caps.max_baud), (0.0, 359.9, 4800, 4800))
 
 

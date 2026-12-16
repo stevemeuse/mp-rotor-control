@@ -175,7 +175,8 @@ class BeamTests(unittest.TestCase):
                 for d_km in (20, 150, 1000, 3000):
                     lat, lon = geo.destination(v.lat0, v.lon0, az + 3.0, d_km / geo.EARTH_RADIUS_KM)
                     p = v.to_screen(lat, lon)
-                    if not (0 <= p.x() < 1000 and 0 <= p.y() < 800) or math.hypot(p.x() - st.x(), p.y() - st.y()) < 15:
+                    off = not (0 <= p.x() < 1000 and 0 <= p.y() < 800)
+                    if off or math.hypot(p.x() - st.x(), p.y() - st.y()) < 15:
                         continue
                     checked += 1
                     alpha = img.pixel(round(p.x() / BEAM_STEP), round(p.y() / BEAM_STEP)) >> 24

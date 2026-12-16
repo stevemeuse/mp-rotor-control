@@ -11,10 +11,11 @@ from pathlib import Path
 from PyQt6.QtCore import QByteArray, QSize, Qt, QTimer, QUrl
 from PyQt6.QtGui import (QAction, QActionGroup, QDesktopServices, QIcon, QKeySequence, QPainter, QPalette,
                          QShortcut)
-from PyQt6.QtWidgets import (QApplication, QDialog, QInputDialog, QLabel, QLineEdit, QMainWindow, QMessageBox,
-                             QStackedWidget, QStatusBar, QTextBrowser, QVBoxLayout)
+from PyQt6.QtWidgets import (QApplication, QInputDialog, QLabel, QLineEdit, QMainWindow, QMenu, QMessageBox,
+                             QStackedWidget, QStatusBar)
 
 from . import __author__, __url__, __version__, aurora, callsign, credentials, geo, hamlib, maps, tropo, wsjtx
+from .helpmenu import show_about, show_user_guide
 from .mapview import WorldView
 from .compactview import CompactView
 from .qrzwindow import QrzWindow
@@ -187,8 +188,8 @@ class MainWindow(QMainWindow):
         self.world.set_show_rings(self.settings.show_rings)
         self._apply_beamwidth()
         # the grey line creeps west a quarter of a degree a minute: repaint once a minute
-        self._greyline_tick = QTimer(self, interval=60_000,
-                                     timeout=lambda: self.map.update() if self.settings.show_greyline else None)
+        self._greyline_tick = QTimer(
+            self, interval=60_000, timeout=lambda: self.map.update() if self.settings.show_greyline else None)
         self._greyline_tick.start()
         self._apply_greyline(self.settings.show_greyline)
         for v in self.views:
@@ -292,14 +293,20 @@ class MainWindow(QMainWindow):
             view.addAction("Zoom &in", lambda: self.map.zoom(0.8)),
             view.addAction("Zoom &out", lambda: self.map.zoom(1.25)),
             view.addAction("&Reset view", lambda: self.map.reset_zoom())]
-        for a, key in zip(self.zoom_actions, (QKeySequence.StandardKey.ZoomIn, QKeySequence.StandardKey.ZoomOut,
-                                              QKeySequence("Ctrl+0"))):
+        keys = QKeySequence.StandardKey
+        zoom_keys = (keys.ZoomIn, keys.ZoomOut, QKeySequence("Ctrl+0"))
+        for a, key in zip(self.zoom_actions, zoom_keys):
             a.setShortcut(key)
         view.addSeparator()
         self.act_top = QAction("Always on &top", self, checkable=True)
         self.act_top.setChecked(self.settings.always_on_top)      # applied in main(), before show
         self.act_top.toggled.connect(self.set_on_top)
         view.addAction(self.act_top)
+        # The same window items on every view's right-click menu (after a map's own Turn items).
+        for v in self.views:
+            v.window_menu = self._add_window_items
+        self.compact.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        self.compact.customContextMenuRequested.connect(self._compact_context_menu)
         view.addSeparator()
         theme_menu = view.addMenu("T&heme")
         theme_group = QActionGroup(self)
@@ -397,7 +404,8 @@ class MainWindow(QMainWindow):
     def _wire_compact(self):
         c = self.compact
         c.bearingClicked.connect(self._on_compass_clicked)
-        c.hoverBearing.connect(lambda b: self.hover_label.setText("" if math.isnan(b) else f"bearing {b:.0f}°"))
+        c.hoverBearing.connect(
+            lambda b: self.hover_label.setText("" if math.isnan(b) else f"bearing {b:.0f}°"))
         c.turnBearing.connect(lambda: self.turn_to(self.bearing_box.value()))
         c.turnGrid.connect(self.turn_to_grid)
         c.turnCall.connect(self.turn_to_call)
@@ -550,6 +558,7 @@ class MainWindow(QMainWindow):
         if not dlg.exec():
             return
         self.settings.save()
+        self.set_theme(self.settings.theme)
         self._apply_station()
         self._apply_presets()
         self._apply_wsjtx()
@@ -836,6 +845,18 @@ class MainWindow(QMainWindow):
             self.settings.theme = key
             self.settings.save()
 
+    def _add_window_items(self, menu: QMenu):
+        views = menu.addMenu("Views")
+        for a in self.view_actions.values():
+            views.addAction(a)
+        menu.addAction(self.act_top)
+        menu.addAction("Setup…", self.open_setup)
+
+    def _compact_context_menu(self, pos):
+        menu = QMenu(self)
+        self._add_window_items(menu)
+        menu.exec(self.compact.mapToGlobal(pos))
+
     def set_on_top(self, on: bool):
         """View ▸ Always on top: handy for the compact view in a corner of the screen."""
         geo = self.saveGeometry()
@@ -1043,7 +1064,8 @@ class MainWindow(QMainWindow):
         """The View option needs a QRZ.com username; without one it is greyed out (and off)."""
         has = bool(self.settings.qrz_user.strip())
         self.act_qrz_window.setEnabled(has)
-        self.act_qrz_window.setToolTip("" if has else "Set up QRZ.com in Main ▸ Setup… ▸ Callsign lookup first")
+        self.act_qrz_window.setToolTip(
+            "" if has else "Set up QRZ.com in Main ▸ Setup… ▸ Callsign lookup first")
         if not has:
             self.qrz_window.hide()
 
@@ -1171,7 +1193,8 @@ class MainWindow(QMainWindow):
             target = ("grid", info.grid, f"{info.describe()} {via}")
         elif w:
             if precise:
-                who = f"{call} via {client} (WSJT-X has {w}; {info.source} has {info.grid}, so likely portable)"
+                who = (f"{call} via {client} (WSJT-X has {w}; {info.source} has {info.grid}, "
+                       "so likely portable)")
             else:
                 who = f"{call} via {client}"
             target = ("grid", w, who)
@@ -1278,33 +1301,16 @@ class MainWindow(QMainWindow):
             QMessageBox.warning(self, "Rotor controller", msg)
 
     def show_help(self):
-        dlg = QDialog(self)
-        dlg.setWindowTitle("MP Rotor Control — User Guide")
-        dlg.resize(760, 700)
-        lay = QVBoxLayout(dlg)
-        tb = QTextBrowser()
-        tb.setOpenExternalLinks(True)
-        try:
-            tb.setMarkdown(DOCS.read_text(encoding="utf-8"))
-        except OSError:
-            tb.setPlainText(f"User guide not found at {DOCS}")
-        lay.addWidget(tb)
-        dlg.show()
+        show_user_guide(self, DOCS, "MP Rotor Control — User Guide")
 
     def show_about(self):
-        QMessageBox.about(
-            self, "About MP Rotor Control",
-            f"<h3>MP Rotor Control {__version__}</h3>"
-            "<p><i>MP stands for Meat Proxy.</i></p>"
-            "<p>Antenna rotor control on great-circle and Maidenhead grid maps.</p>"
-            f"<p>By {__author__}</p>"
-            f'<p><a href="{__url__}">{__url__}</a><br>'
-            f'Report problems: <a href="{__url__}/issues">GitHub issues</a></p>'
-            f"<p>Hamlib: {hamlib.hamlib_version()}</p>"
-            "<p>License: GNU GPL v3 or later.<br>"
-            "Map data: Natural Earth (public domain), NASA Blue Marble (public domain).<br>"
-            "Aurora forecast: NOAA Space Weather Prediction Center OVATION model (public domain).<br>"
-            "Tropo forecast: worked out from the NOAA GFS weather model (public domain).</p>")
+        show_about(self, "MP Rotor Control", __version__,
+                   "Antenna rotor control on great-circle and Maidenhead grid maps.",
+                   __author__, __url__, extra=[f"Hamlib: {hamlib.hamlib_version()}"],
+                   credits=["Map data: Natural Earth (public domain), NASA Blue Marble (public domain).",
+                            "Aurora forecast: NOAA Space Weather Prediction Center OVATION model "
+                            "(public domain).",
+                            "Tropo forecast: worked out from the NOAA GFS weather model (public domain)."])
 
     # ------------------------------------------------------ session state
     @staticmethod

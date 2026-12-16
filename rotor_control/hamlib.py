@@ -16,12 +16,12 @@ import re
 import shutil
 import socket
 import subprocess
-from collections import deque
 from dataclasses import dataclass
 from functools import lru_cache
 
-from PyQt6.QtCore import QObject, QProcess, QTimer, pyqtSignal
-from PyQt6.QtNetwork import QAbstractSocket, QTcpSocket
+from PyQt6.QtCore import QProcess, pyqtSignal
+
+from .hamlib_client import Command, HamlibClient
 
 DEFAULT_ROTCTLD_PORT = 4533
 DUMMY_MODEL = 1          # Hamlib's simulated rotor: needs no serial device
@@ -133,56 +133,27 @@ def free_local_port() -> int:
         return s.getsockname()[1]
 
 
-class RotorClient(QObject):
-    """Asynchronous rotctld client with optional managed rotctld process.
+class RotorClient(HamlibClient):
+    """Asynchronous rotctld client with optional managed rotctld process. The connection,
+    queue and reply framing come from hamlib_client.HamlibClient."""
 
-    Commands use Hamlib's extended response protocol (``+`` prefix) so every
-    reply is terminated by an ``RPRT n`` line, which makes framing trivial.
-    """
-
-    connectedChanged = pyqtSignal(bool)
     positionChanged = pyqtSignal(float, float)  # azimuth, elevation
-    statusMessage = pyqtSignal(str)
-    errorOccurred = pyqtSignal(str)
 
+    DAEMON = "rotctld"
     POLL_MS = 1000
-    CMD_TIMEOUT_MS = 6000
-    RECONNECT_MS = 3000
+    DEAD_MS = 6000
 
     def __init__(self, parent=None):
         super().__init__(parent)
-        self._sock = QTcpSocket(self)
-        self._sock.connected.connect(self._on_connected)
-        self._sock.disconnected.connect(self._on_disconnected)
-        self._sock.readyRead.connect(self._on_ready_read)
-        self._sock.errorOccurred.connect(self._on_socket_error)
-
         self._proc: QProcess | None = None
         self._proc_log = ""
-        self._host = "127.0.0.1"
-        self._port = DEFAULT_ROTCTLD_PORT
-        self._want_connected = False
-        self._connected = False
-
-        self._queue: deque[tuple[str, str]] = deque()  # (kind, command line)
-        self._inflight: tuple[str, str] | None = None
-        self._buf = b""
-        self._reply: list[str] = []
-
+        self._host, self._port = "127.0.0.1", DEFAULT_ROTCTLD_PORT
+        self.poll_ms = self.POLL_MS
+        self._poll.setInterval(self.POLL_MS)
         self.caps = ModelCaps()
         self.description = ""
 
-        self._poll = QTimer(self, interval=self.POLL_MS, timeout=self._queue_poll)
-        self._cmd_timer = QTimer(self, singleShot=True, interval=self.CMD_TIMEOUT_MS,
-                                 timeout=self._on_cmd_timeout)
-        self._reconnect = QTimer(self, singleShot=True, interval=self.RECONNECT_MS,
-                                 timeout=self._try_connect)
-
     # ------------------------------------------------------------------ API
-    @property
-    def is_connected(self) -> bool:
-        return self._connected
-
     def start_serial(self, model: int, device: str, baud: int):
         """Launch a private rotctld for a locally attached controller."""
         self.stop()
@@ -205,24 +176,17 @@ class RotorClient(QObject):
             self.description = f"model {model} on {device} @ {baud}"
         self.statusMessage.emit("Starting rotctld " + " ".join(args))
         self._proc.start("rotctld", args)
-        self._begin("127.0.0.1", port, initial_delay_ms=500)
+        self.connect_to("127.0.0.1", port, delay_ms=500)
 
     def start_network(self, host: str, port: int):
         """Connect to an already running rotctld."""
         self.stop()
         self.caps = ModelCaps(0.0, 360.0)
         self.description = f"rotctld at {host}:{port}"
-        self._begin(host, port)
+        self.connect_to(host, port)
 
     def stop(self):
-        self._want_connected = False
-        self._poll.stop()
-        self._reconnect.stop()
-        self._cmd_timer.stop()
-        self._queue.clear()
-        self._inflight = None
-        if self._sock.state() != QAbstractSocket.SocketState.UnconnectedState:
-            self._sock.abort()
+        self.close_link()
         if self._proc is not None:
             proc, self._proc = self._proc, None
             proc.finished.disconnect(self._on_proc_finished)
@@ -231,111 +195,44 @@ class RotorClient(QObject):
                 proc.kill()
                 proc.waitForFinished(1000)
             proc.deleteLater()
-        self._set_connected(False)
 
     def set_azimuth(self, bearing: float):
         """Point the antenna at a compass bearing (degrees true)."""
         az = azimuth_for_rotor(bearing, self.caps)
-        # Replace any queued-but-unsent move so rapid clicks don't pile up.
-        self._queue = deque(c for c in self._queue if c[0] != "move")
-        self._queue.append(("move", f"+P {az:.1f} 0"))
-        self._pump()
+        # Replaces any queued-but-unsent move, so rapid clicks don't pile up.
+        self.enqueue_set("move", f"+P {az:.1f} 0")
+        self.pump()
 
     def stop_rotor(self):
-        self._queue = deque(c for c in self._queue if c[0] != "move")
-        self._queue.appendleft(("stop", "+S"))
-        self._pump()
+        self.cancel("move")
+        self.enqueue_set("stop", "+S", first=True)
+        self.pump()
 
     # ------------------------------------------------------------ internals
-    def _begin(self, host: str, port: int, initial_delay_ms: int = 0):
-        self._host, self._port = host, port
-        self._want_connected = True
-        self._reconnect.start(initial_delay_ms) if initial_delay_ms else self._try_connect()
+    def on_connecting(self):
+        self.statusMessage.emit(f"Connecting to rotctld at {self.address} …")
 
-    def _try_connect(self):
-        if not self._want_connected or self._sock.state() != QAbstractSocket.SocketState.UnconnectedState:
-            return
-        self.statusMessage.emit(f"Connecting to rotctld at {self._host}:{self._port} ...")
-        self._sock.connectToHost(self._host, self._port)
-
-    def _set_connected(self, value: bool):
-        if value != self._connected:
-            self._connected = value
-            self.connectedChanged.emit(value)
-
-    def _on_connected(self):
-        self._buf, self._reply, self._inflight = b"", [], None
-        self._set_connected(True)
+    def on_link_up(self):
         self.statusMessage.emit(f"Connected: {self.description}")
         if self._proc is None:
-            self._queue.append(("caps", "+\\dump_caps"))
-        self._queue_poll()
-        self._poll.start()
+            self.enqueue("caps", "+\\dump_caps")
 
-    def _on_disconnected(self):
-        self._poll.stop()
-        self._cmd_timer.stop()
-        self._inflight = None
-        self._set_connected(False)
-        if self._want_connected:
-            self.statusMessage.emit("Lost connection to rotctld; retrying ...")
-            self._reconnect.start(self.RECONNECT_MS)
+    def queue_poll(self):
+        self.enqueue("pos", "+p")
+        self.pump()
 
-    def _on_socket_error(self, _err):
-        if self._want_connected and not self._connected:
-            self.statusMessage.emit(f"rotctld not reachable at {self._host}:{self._port} "
-                                    f"({self._sock.errorString()}); retrying ...")
-            self._sock.abort()
-            self._reconnect.start(self.RECONNECT_MS)
-
-    def _queue_poll(self):
-        if not any(k == "pos" for k, _ in self._queue) and (self._inflight or ("", ""))[0] != "pos":
-            self._queue.append(("pos", "+p"))
-        self._pump()
-
-    def _pump(self):
-        if not self._connected or self._inflight or not self._queue:
-            return
-        self._inflight = self._queue.popleft()
-        self._reply = []
-        self._sock.write((self._inflight[1] + "\n").encode())
-        self._cmd_timer.start()
-
-    def _on_ready_read(self):
-        self._buf += bytes(self._sock.readAll())
-        while b"\n" in self._buf:
-            raw, self._buf = self._buf.split(b"\n", 1)
-            line = raw.decode(errors="replace").strip()
-            if not line:
-                continue
-            self._reply.append(line)
-            if line.startswith("RPRT"):
-                self._finish_reply()
-
-    def _finish_reply(self):
-        self._cmd_timer.stop()
-        kind = self._inflight[0] if self._inflight else ""
-        reply, self._reply, self._inflight = self._reply, [], None
-        code = int(reply[-1].split()[1]) if len(reply[-1].split()) > 1 else 0
+    def on_reply(self, cmd: Command, reply: list[str], code: int, seq: int, took: float):
         text = "\n".join(reply)
         if code != 0:
-            what = {"move": "Move", "stop": "Stop", "pos": "Position query"}.get(kind, kind)
+            what = {"move": "Move", "stop": "Stop", "pos": "Position query"}.get(cmd.kind, cmd.kind)
             self.errorOccurred.emit(f"{what} failed: Hamlib error {code}")
-        elif kind == "pos":
+        elif cmd.kind == "pos":
             az = re.search(r"Azimuth:\s*(-?[\d.]+)", text)
             el = re.search(r"Elevation:\s*(-?[\d.]+)", text)
             if az:
                 self.positionChanged.emit(float(az.group(1)) % 360.0, float(el.group(1)) if el else 0.0)
-        elif kind == "caps":
+        elif cmd.kind == "caps":
             self.caps = caps_from_dump(text, ModelCaps(0.0, 360.0))
-        self._pump()
-
-    def _on_cmd_timeout(self):
-        kind = self._inflight[0] if self._inflight else "?"
-        self.errorOccurred.emit(f"rotctld did not answer the '{kind}' command; reconnecting")
-        self._inflight = None
-        self._sock.abort()
-        self._on_disconnected()
 
     def _on_proc_output(self):
         if self._proc is None:
@@ -354,12 +251,9 @@ class RotorClient(QObject):
             if hit:
                 reason = re.sub(r"^\S+?(\(\d+\))?:\s*", "", hit)
                 break
-        self._want_connected = False
-        self._reconnect.stop()
-        self._sock.abort()
-        self._set_connected(False)
+        self.close_link()
         self._proc = None
         self.errorOccurred.emit(f"rotctld exited (code {code})" + (f": {reason}" if reason else "") +
-                                ".\n\nCheck the serial device, baud rate and rotor model, that you are in the "
-                                "'dialout' group, and that no other program (such as another rotctld) "
-                                "is already using the port.")
+                                ".\n\nCheck the serial device, baud rate and rotor model, that you are "
+                                "in the 'dialout' group, and that no other program (such as another "
+                                "rotctld) is already using the port.")

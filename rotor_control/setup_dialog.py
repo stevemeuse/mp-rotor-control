@@ -15,6 +15,7 @@ from PyQt6.QtWidgets import (QButtonGroup, QCheckBox, QComboBox, QCompleter, QDi
 from . import callsign, credentials, geo, hamlib, wsjtx
 from .serialports import list_serial_ports, user_can_access
 from .settings import BAUD_RATES, MAX_PRESETS, PRESET_LABEL_MAX, Settings
+from .theme import THEMES
 
 
 #: grey hint text under a field; follows View ▸ Theme (the palette's placeholder colour)
@@ -163,12 +164,23 @@ class SetupDialog(QDialog):
         self.auto_connect.setChecked(settings.auto_connect)
         cl.addWidget(self.auto_connect)
         main.addWidget(conn)
+
+        look = QGroupBox("Appearance")
+        self.theme = QComboBox()
+        for key, label in THEMES:
+            self.theme.addItem(label.replace("&", ""), key)
+        self.theme.setCurrentIndex(max(self.theme.findData(settings.theme), 0))
+        self.theme.setToolTip("Menus, dialogs and title bar (the maps are always dark). "
+                              "System follows the desktop's setting.")
+        QFormLayout(look).addRow("Theme:", self.theme)
+        main.addWidget(look)
         main.addStretch(1)
 
         self.rb_serial.toggled.connect(self._update_enabled)
         (self.rb_serial if settings.connection == "serial" else self.rb_net).setChecked(True)
 
-        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
+        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok
+                                   | QDialogButtonBox.StandardButton.Cancel)
         buttons.accepted.connect(self._accept)
         buttons.rejected.connect(self.reject)
         self.ok_button = buttons.button(QDialogButtonBox.StandardButton.Ok)
@@ -210,7 +222,8 @@ class SetupDialog(QDialog):
             use_now = QPushButton("Use current heading")
             use_now.setToolTip("Fill in the rotor's current heading")
             use_now.setEnabled(self._current_heading is not None)
-            use_now.clicked.connect(lambda _=False, sb=heading: sb.setValue(int(round(self._current_heading)) % 360))
+            use_now.clicked.connect(
+                lambda _=False, sb=heading: sb.setValue(int(round(self._current_heading)) % 360))
             clear = QPushButton("Clear")
             clear.clicked.connect(lambda _=False, le=label, sb=heading: (le.clear(), sb.setValue(0)))
             grid.addWidget(QLabel(f"Alt+{i + 1}"), i + 1, 0)
@@ -306,14 +319,16 @@ class SetupDialog(QDialog):
 
     def _browse_call3(self):
         start = self.call3_file.text() or str(Path.home())
-        path, _ = QFileDialog.getOpenFileName(self, "Choose CALL3.TXT", start, "CALL3 files (*.txt *.TXT);;All files (*)")
+        path, _ = QFileDialog.getOpenFileName(self, "Choose CALL3.TXT", start,
+                                              "CALL3 files (*.txt *.TXT);;All files (*)")
         if path:
             self.call3_file.setText(path)
 
     def _show_cty_info(self):
         p = callsign.newest_cty()
         if p is None:
-            self.cty_info.setText("No cty.dat yet: it is downloaded from country-files.com when first needed.")
+            self.cty_info.setText(
+                "No cty.dat yet: it is downloaded from country-files.com when first needed.")
         else:
             when = time.strftime("%Y-%m-%d", time.localtime(p.stat().st_mtime))
             self.cty_info.setText(f"Using {p} ({when})")
@@ -464,6 +479,7 @@ class SetupDialog(QDialog):
             self.wsjtx_group.setFocus()
             return
         s = self._s
+        s.theme = self.theme.currentData()
         s.wsjtx_enabled = self.wsjtx_enabled.isChecked()
         s.wsjtx_port = self.wsjtx_port.value()
         s.wsjtx_group = group

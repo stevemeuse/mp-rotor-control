@@ -11,13 +11,12 @@ import time
 import numpy as np
 
 from PyQt6.QtCore import QPointF, QRectF, QSize, Qt, pyqtSignal
-from PyQt6.QtGui import (QAction, QColor, QFont, QFontMetrics, QIcon, QImage, QPainter, QPainterPath,
+from PyQt6.QtGui import (QColor, QFont, QFontMetrics, QIcon, QImage, QPainter, QPainterPath,
                          QPen, QPixmap, QPolygonF)
 from PyQt6.QtWidgets import QAbstractButton, QMenu, QToolButton, QToolTip, QVBoxLayout, QWidget
 
 from . import aurora, geo, tropo
-# BG_COLOR isn't used here, but the views import it from this module with the map colours
-from .style import (BG_COLOR, DIM_TEXT, FORWARD_COLOR, OFFLINE, REC_COLOR, REFLECTED_COLOR, TEXT_COLOR,
+from .style import (DIM_TEXT, FORWARD_COLOR, OFFLINE, REC_COLOR, REFLECTED_COLOR, TEXT_COLOR,
                     WARN_COLOR)
 
 # The map's names for the shared MP palette (style.py)
@@ -270,7 +269,8 @@ class PresetPanel(QWidget):
         self.long_path = LongPathButton(self)
         self.long_path.clicked.connect(view.longPathToggled.emit)
         self._lay.addWidget(self.long_path)
-        self.moon_point = PanelButton("Point at Moon", "Turn the antenna to the moon's azimuth now (Ctrl+M)", self)
+        self.moon_point = PanelButton("Point at Moon", "Turn the antenna to the moon's azimuth now (Ctrl+M)",
+                                      self)
         self.moon_point.clicked.connect(view.moonPointRequested.emit)
         self._lay.addWidget(self.moon_point)
         self.moon_track = MoonTrackButton(self)
@@ -931,17 +931,25 @@ class BaseMapView(QWidget):
         nan = float("nan")
         self.hoverChanged.emit(nan, nan, nan, nan)
 
+    #: set by the main window: adds its own items (views, Always on top, Setup) to a menu
+    window_menu = None
+
     def contextMenuEvent(self, e):
+        """Right-click: turn to the point clicked (on the map), then the window's items."""
         hit = self.screen_to_geo(QPointF(e.pos())) if self.has_location else None
-        if not hit:
-            return
-        lat, lon, brg, dist = hit
-        lp = (brg + 180.0) % 360.0
         menu = QMenu(self)
-        a_sp = QAction(f"Turn to short path  {brg:.0f}°", menu)
-        a_lp = QAction(f"Turn to long path  {lp:.0f}°", menu)
-        menu.addAction(a_sp)
-        menu.addAction(a_lp)
+        a_sp = a_lp = None
+        if hit:
+            lat, lon, brg, dist = hit
+            lp = (brg + 180.0) % 360.0
+            a_sp = menu.addAction(f"Turn to short path  {brg:.0f}°")
+            a_lp = menu.addAction(f"Turn to long path  {lp:.0f}°")
+        if self.window_menu is not None:
+            if hit:
+                menu.addSeparator()
+            self.window_menu(menu)
+        if menu.isEmpty():
+            return
         chosen = menu.exec(e.globalPos())
-        if chosen in (a_sp, a_lp):
+        if hit and chosen in (a_sp, a_lp):
             self.pathChosen.emit(lat, lon, brg, dist, chosen is a_lp)

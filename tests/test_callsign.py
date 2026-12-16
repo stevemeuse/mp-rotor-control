@@ -82,7 +82,8 @@ class ParserTests(unittest.TestCase):
 
     def test_qrz_subscriber_has_grid(self):
         _, _, info = cs.parse_qrz(QRZ_SUBSCRIBER)
-        self.assertEqual((info.call, info.grid, info.name, info.qth), ("AA7BQ", "DM32af", "FRED L LLOYD", "PHOENIX, AZ"))
+        self.assertEqual((info.call, info.grid, info.name, info.qth),
+                         ("AA7BQ", "DM32af", "FRED L LLOYD", "PHOENIX, AZ"))
         self.assertAlmostEqual(info.lat, 34.23456)
 
     def test_qrz_non_subscriber_has_no_grid(self):

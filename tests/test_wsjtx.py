@@ -6,7 +6,7 @@ import unittest
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PyQt6.QtCore import QCoreApplication, QEventLoop, QTimer  # noqa: E402
+from PyQt6.QtCore import QCoreApplication, QEventLoop  # noqa: E402
 from PyQt6.QtWidgets import QApplication  # noqa: E402
 
 from rotor_control import wsjtx  # noqa: E402
@@ -217,7 +217,8 @@ class DxSelectionTests(unittest.TestCase):
 
 class BandTests(unittest.TestCase):
     def test_bands_from_several_copies(self):
-        hb = lambda client: header(0, client) + struct.pack(">I", 3) + utf8("2.7.0") + utf8("")
+        def hb(client):
+            return header(0, client) + struct.pack(">I", 3) + utf8("2.7.0") + utf8("")
         lst = wsjtx.WsjtxListener(HeardStations())
         changes = []
         lst.bandsChanged.connect(lambda: changes.append(1))

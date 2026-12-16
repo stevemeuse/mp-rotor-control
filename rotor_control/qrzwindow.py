@@ -12,7 +12,8 @@ from PyQt6.QtNetwork import QNetworkAccessManager, QNetworkReply, QNetworkReques
 from PyQt6.QtWidgets import QFrame, QGridLayout, QHBoxLayout, QLabel, QScrollArea, QVBoxLayout, QWidget
 
 from . import geo
-from .basemap import BG_COLOR, DIM_TEXT, TARGET_COLOR, TEXT_COLOR
+from .basemap import DIM_TEXT, TARGET_COLOR, TEXT_COLOR
+from .style import BG_COLOR
 from .callsign import AGENT, TIMEOUT_MS
 
 PHOTO_SIZE = 240
@@ -24,7 +25,8 @@ _LINK_STYLE = f"color: {TARGET_COLOR.name()};"
 
 #: where QRZ.com got the coordinates ("geoloc")
 _GEOLOC = {"user": "set by the operator", "geocode": "from the address", "grid": "from the grid square",
-           "zip": "from the ZIP code", "state": "from the state", "dxcc": "from the country", "none": "unknown"}
+           "zip": "from the ZIP code", "state": "from the state", "dxcc": "from the country",
+           "none": "unknown"}
 
 
 def _yes_no(v: str) -> str:
@@ -32,7 +34,8 @@ def _yes_no(v: str) -> str:
 
 
 def _link(url: str, text: str | None = None) -> str:
-    return f'<a style="{_LINK_STYLE} text-decoration: none;" href="{html.escape(url)}">{html.escape(text or url)}</a>'
+    return (f'<a style="{_LINK_STYLE} text-decoration: none;" href="{html.escape(url)}">'
+            f"{html.escape(text or url)}</a>")
 
 
 class QrzWindow(QWidget):
@@ -72,7 +75,8 @@ class QrzWindow(QWidget):
         self.photo.setFixedSize(PHOTO_SIZE, PHOTO_SIZE)
         self.photo.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.photo.setObjectName("card")
-        self.photo.setStyleSheet(f"QLabel#card {{ background: rgba(16, 22, 28, 200); color: {DIM_TEXT.name()};"
+        self.photo.setStyleSheet(f"QLabel#card {{ background: rgba(16, 22, 28, 200); "
+                                 f"color: {DIM_TEXT.name()};"
                                  " border: 1px solid rgba(255, 255, 255, 60); border-radius: 6px; }")
         header.addWidget(self.photo, 0, Qt.AlignmentFlag.AlignTop)
         text = QVBoxLayout()
@@ -148,7 +152,8 @@ class QrzWindow(QWidget):
         if g("nickname"):
             name += f"  “{g('nickname')}”"
         self.name.setText(name)
-        town = " ".join(x for x in (g("addr2", "") + ("," if g("state") else ""), g("state", ""), g("zip", "")) if x)
+        parts = (g("addr2", "") + ("," if g("state") else ""), g("state", ""), g("zip", ""))
+        town = " ".join(x for x in parts if x)
         lines = [x for x in (g("attn"), g("addr1"), town.strip(" ,"), g("country")) if x]
         self.address.setText("\n".join(lines))
         links = [_link(QRZ_PAGE.format(call=QUrl.toPercentEncoding(call).data().decode()), "QRZ.com page")]
@@ -184,7 +189,8 @@ class QrzWindow(QWidget):
                            ("Profile views", "u_views"), ("Updated", "moddate")):
             if g(key):
                 cards.append((label, g(key)))
-        qsl = [f"{n} {_yes_no(g(k))}" for n, k in (("LoTW", "lotw"), ("eQSL", "eqsl"), ("Paper", "mqsl")) if g(k)]
+        qsl = [f"{n} {_yes_no(g(k))}" for n, k in (("LoTW", "lotw"), ("eQSL", "eqsl"), ("Paper", "mqsl"))
+               if g(k)]
         if qsl:
             cards.append(("QSL", "   ".join(qsl)))
         for i, (label, value) in enumerate(cards):
@@ -208,7 +214,8 @@ class QrzWindow(QWidget):
         if reply.request().url().toString() != self._image_url:
             return                                  # a photo for an earlier lookup
         img = QImage()
-        if reply.error() != QNetworkReply.NetworkError.NoError or not img.loadFromData(bytes(reply.readAll())):
+        failed = reply.error() != QNetworkReply.NetworkError.NoError
+        if failed or not img.loadFromData(bytes(reply.readAll())):
             self.photo.setText("Photo unavailable")
             return
         pm = QPixmap.fromImage(img).scaled(PHOTO_SIZE - 8, PHOTO_SIZE - 8, Qt.AspectRatioMode.KeepAspectRatio,

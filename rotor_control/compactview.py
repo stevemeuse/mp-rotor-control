@@ -12,8 +12,9 @@ from PyQt6.QtGui import QColor, QFont, QFontMetrics, QPainter, QPainterPath, QPe
 from PyQt6.QtWidgets import QGridLayout, QHBoxLayout, QLineEdit, QVBoxLayout, QWidget
 
 from . import geo
-from .basemap import (BG_COLOR, DIM_TEXT, LONG_PATH_COLOR, MOON_COLOR, OFFLINE, ROTOR_COLOR, SHORT_PATH_COLOR,
+from .basemap import (DIM_TEXT, LONG_PATH_COLOR, MOON_COLOR, OFFLINE, ROTOR_COLOR, SHORT_PATH_COLOR,
                       TARGET_COLOR, TEXT_COLOR, LongPathButton, MoonTrackButton, PanelButton, PresetButton)
+from .style import BG_COLOR
 from .controlpanel import AutoButton, BearingEdit, FieldBox, _big_font, call_box, grid_validator
 from .settings import MAX_PRESETS
 
@@ -329,8 +330,8 @@ class CompactView(QWidget):
         self.moon_track.clicked.connect(self.moonTrackToggled)
 
         h = self.grid_field.height()
-        rows = ((self.call_field, turn_c), (self.grid_field, turn_g), (self.long_path, stop), (park, self.auto),
-                (self.moon_point, self.moon_track))
+        rows = ((self.call_field, turn_c), (self.grid_field, turn_g), (self.long_path, stop),
+                (park, self.auto), (self.moon_point, self.moon_track))
         w = max([self.grid_field.sizeHint().width(), self.call_field.sizeHint().width()]
                 + [b.content_width() for row in rows[2:] for b in row])
         buttons = QGridLayout()
