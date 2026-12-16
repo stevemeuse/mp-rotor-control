@@ -220,9 +220,9 @@ make test
 
 | Target | Needs | Output |
 |---|---|---|
-| `make deb` | `debhelper dh-python` | `../mp-rotor-control_X.Y.Z_all.deb` |
-| `make rpm` | `rpm-build` (Fedora); on Debian/Mint use `make rpm RPMBUILD_FLAGS=--nodeps` | `~/rpmbuild/RPMS/noarch/mp-rotor-control-X.Y.Z-1.noarch.rpm` |
-| `make dist` | tar | `../mp-rotor-control-X.Y.Z.tar.gz` (contains the .spec; `rpmbuild -tb` works on it) |
+| `make deb` | `debhelper dh-python` | `dist/mp-rotor-control_X.Y.Z_all.deb` |
+| `make rpm` | `rpm-build` (Fedora); on Debian/Mint use `make rpm RPMBUILD_FLAGS=--nodeps` | `dist/mp-rotor-control-X.Y.Z-1.noarch.rpm` |
+| `make dist` | tar | `dist/mp-rotor-control-X.Y.Z.tar.gz` (contains the .spec; `rpmbuild -tb` works on it) |
 | `sudo make install PREFIX=/usr` | — | install without a package manager (`make uninstall` reverses it) |
 
 Both packages use the same `make install`. The app is installed as a private module in
