@@ -6,7 +6,8 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 from PyQt6.QtCore import QPointF  # noqa: E402
 from PyQt6.QtWidgets import QApplication  # noqa: E402
 
-from rotor_control.compactview import CompactView, EmptyPresetButton, bearing_from_center  # noqa: E402
+from rotor_control.compactview import (CompactView, EmptyPresetButton, bearing_from_center,  # noqa: E402
+                                      readout_half_angle, readout_up)
 from rotor_control.settings import MAX_PRESETS  # noqa: E402
 
 app = QApplication.instance() or QApplication([])
@@ -30,6 +31,40 @@ class CompassTests(unittest.TestCase):
         self.assertIsNone(rose.bearing_at(QPointF(c.x() + 3 * r, c.y())))   # off the card
         self.assertIsNone(rose.bearing_at(c))                                 # dead centre
         v.hide()
+
+
+class ReadoutPlacementTests(unittest.TestCase):
+    HALF = 53.0          # the default compass size
+
+    def test_moves_up_only_when_the_needle_crosses_it(self):
+        for az, up in ((0, False), (110, False), (126, False), (128, True), (180, True), (232, True),
+                       (235, False), (300, False), (None, False)):
+            self.assertEqual(readout_up(az, False, self.HALF), up, az)
+
+    def test_stays_up_until_well_clear(self):
+        for az, up in ((115, True), (113, True), (111, False), (245, True), (249, False)):
+            self.assertEqual(readout_up(az, True, self.HALF), up, az)
+
+    def test_wobbling_reading_at_the_edge_moves_it_once(self):
+        up, flips = False, 0
+        for az in (126, 128, 126, 129, 127, 128, 126, 127, 129, 126):
+            new = readout_up(az, up, self.HALF)
+            flips += new != up
+            up = new
+        self.assertEqual(flips, 1)
+
+    def test_sweep_through_the_south_moves_it_twice(self):
+        up, flips = False, 0
+        for az in range(60, 301):            # 60° to 300° the long way round, via south
+            new = readout_up(az, up, self.HALF)
+            flips += new != up
+            up = new
+        self.assertEqual((flips, up), (2, False))
+
+    def test_half_angle_from_the_geometry(self):
+        self.assertAlmostEqual(readout_half_angle(91, 54, 26), 53.0, places=0)
+        self.assertLess(readout_half_angle(150, 54, 26), readout_half_angle(91, 54, 26))   # bigger: narrower
+        self.assertEqual(readout_half_angle(20, 54, 26), 180.0)                            # tiny: always up
 
 
 class LongPathTests(unittest.TestCase):

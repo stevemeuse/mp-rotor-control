@@ -20,6 +20,13 @@
   <launchable type="desktop-id">mp-rotor-control.desktop</launchable>
   <categories><category>HamRadio</category></categories>
   <releases>
+    <release version="1.8.4" date="2026-12-16">
+      <description>
+        <ul>
+          <li>Compact view: the heading read-out in the compass moves above the centre only when the needle would actually run through it, and comes back down only once the needle is well clear, so it no longer jumps about with a wobbling reading or during most turns.</li>
+        </ul>
+      </description>
+    </release>
     <release version="1.8.3" date="2026-12-16">
       <description>
         <ul>

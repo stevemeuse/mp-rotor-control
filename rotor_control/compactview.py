@@ -21,6 +21,34 @@ from .settings import MAX_PRESETS
 PRESET_ROWS = 4
 
 
+#: the read-out goes back below the centre only once the needle is this far clear of it
+READOUT_HYSTERESIS_DEG = 15.0
+#: room kept between the needle (3 px wide, with an arrowhead) and the read-out's edge
+READOUT_MARGIN_PX = 4.0
+
+
+def readout_half_angle(radius: float, w: float, h: float) -> float:
+    """How far (degrees) either side of straight down the needle still crosses a read-out of
+    w x h centred 0.4 * radius below the centre: the ray must clear the corners of its top edge."""
+    near = 0.4 * radius - h / 2.0                 # distance from the centre to its top edge
+    if near <= 0:
+        return 180.0                               # the read-out covers the centre: always in the way
+    return math.degrees(math.atan2(w / 2.0 + READOUT_MARGIN_PX, near))
+
+
+def readout_up(az: float | None, up_now: bool, half_angle: float,
+               hysteresis: float = READOUT_HYSTERESIS_DEG) -> bool:
+    """Should the heading read-out sit above the centre? Only when the needle would cross it
+    below; and once up it stays up until the needle is `hysteresis` degrees clear, so a
+    reading that wobbles at the edge, or a turn that grazes it, doesn't make it jump."""
+    if az is None:
+        return False
+    from_south = abs((az - 180.0 + 180.0) % 360.0 - 180.0)    # 0 = pointing straight down
+    if up_now:
+        return from_south <= half_angle + hysteresis
+    return from_south < half_angle
+
+
 def bearing_from_center(dx: float, dy: float) -> float:
     """Compass bearing (0 = up/north, clockwise) of a point dx right and dy down of the centre."""
     return math.degrees(math.atan2(dx, -dy)) % 360.0
@@ -48,6 +76,7 @@ class CompassRose(QWidget):
         self.beamwidth = 30.0
         self.moon: geo.MoonInfo | None = None
         self._hover: float | None = None
+        self._readout_up = False                  # the heading read-out is above the centre
 
     def sizeHint(self) -> QSize:
         return QSize(190, 190)
@@ -187,13 +216,13 @@ class CompassRose(QWidget):
         p.setBrush(needle)
         p.drawEllipse(c, 4, 4)
 
-        # the heading read-out, on the half of the card the needle isn't crossing
+        # the heading read-out: below the centre, unless the needle would run through it
         big = _big_font(self.font())
         text = "—" if self.rotor_az is None else f"{self.rotor_az:.0f}°"
         fm = QFontMetrics(big)
         w, h = fm.horizontalAdvance("359°") + 14, fm.height() + 4
-        down = self.rotor_az is None or not (100.0 < self.rotor_az % 360.0 < 260.0)
-        cy = c.y() + (r * 0.4 if down else -r * 0.4)
+        self._readout_up = readout_up(self.rotor_az, self._readout_up, readout_half_angle(r, w, h))
+        cy = c.y() + (-r * 0.4 if self._readout_up else r * 0.4)
         pill = QRectF(c.x() - w / 2, cy - h / 2, w, h)
         p.setBrush(QColor(16, 22, 28, 215))
         p.setPen(QPen(QColor(255, 255, 255, 60), 1))
