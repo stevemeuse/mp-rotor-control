@@ -16,6 +16,7 @@ from PyQt6.QtWidgets import (QApplication, QDialog, QLabel, QMainWindow, QMessag
 
 from . import __author__, __url__, __version__, aurora, geo, hamlib, maps, tropo, wsjtx
 from .mapview import WorldView
+from .compactview import CompactView
 from .controlpanel import ControlPanel
 from .regions import REGIONS
 from .regionview import RegionView
@@ -24,6 +25,9 @@ from .setup_dialog import SetupDialog
 
 ROOT = Path(__file__).resolve().parent.parent
 #: where the Bearing / Grid / Stop row can sit on the map (View ▸ Controls position)
+#: View ▸ Compact: the settings key (the maps use their own keys)
+COMPACT = "compact"
+
 CONTROL_POSITIONS = [("top-left", "&Top left"), ("top-right", "Top &right"),
                      ("bottom-left", "&Bottom left"), ("bottom-right", "Bottom ri&ght")]
 DOCS = ROOT / "docs" / "USER_GUIDE.md"
@@ -116,6 +120,11 @@ class MainWindow(QMainWindow):
             v.moonTrackToggled.connect(self.set_moon_tracking)
             self.stack.addWidget(v)
         self.setCentralWidget(self.stack)
+        # Compact view: not in the stack, whose minimum size is the maps' (420x420); it
+        # replaces the stack as the central widget, so the window can shrink round it
+        self.compact = CompactView()
+        self._map_geometry: QByteArray | None = None    # the window on a map, while compact
+        self._wire_compact()
         # the last place asked for (short-path bearing, lat, lon, label); long-path mode flips it
         self._request: tuple[float, float | None, float | None, str] | None = None
         self.long_path = False
@@ -216,6 +225,12 @@ class MainWindow(QMainWindow):
             self.view_group.addAction(a)
             view.addAction(a)
             self.view_actions[key] = a
+        a = QAction("&Compact (compass and buttons, no map)", self, checkable=True)
+        a.setShortcut(QKeySequence(f"Ctrl+{len(self.views) + 1}"))
+        a.triggered.connect(lambda: self.show_view(COMPACT))
+        self.view_group.addAction(a)
+        view.addAction(a)
+        self.view_actions[COMPACT] = a
         view.addSeparator()
         self.maps_menu = view.addMenu("Base &map")
         self.maps_menu.aboutToShow.connect(self._populate_maps_menu)
@@ -241,9 +256,14 @@ class MainWindow(QMainWindow):
             pos_menu.addAction(a)
         self.act_clear_heard = view.addAction("&Clear heard grid squares", self.clear_heard)
         view.addSeparator()
-        view.addAction("Zoom &in", lambda: self.map.zoom(0.8)).setShortcut(QKeySequence.StandardKey.ZoomIn)
-        view.addAction("Zoom &out", lambda: self.map.zoom(1.25)).setShortcut(QKeySequence.StandardKey.ZoomOut)
-        view.addAction("&Reset view", lambda: self.map.reset_zoom()).setShortcut(QKeySequence("Ctrl+0"))
+        # off in the compact view, which has no map to zoom
+        self.zoom_actions = [
+            view.addAction("Zoom &in", lambda: self.map.zoom(0.8)),
+            view.addAction("Zoom &out", lambda: self.map.zoom(1.25)),
+            view.addAction("&Reset view", lambda: self.map.reset_zoom())]
+        for a, key in zip(self.zoom_actions, (QKeySequence.StandardKey.ZoomIn, QKeySequence.StandardKey.ZoomOut,
+                                              QKeySequence("Ctrl+0"))):
+            a.setShortcut(key)
 
         help_ = mb.addMenu("&Help")
         help_.addAction("&User guide", self.show_help).setShortcut(QKeySequence.StandardKey.HelpContents)
@@ -266,12 +286,57 @@ class MainWindow(QMainWindow):
 
     @property
     def map(self):
-        """The map view currently on screen."""
+        """The map view on screen, or the one last shown while the compact view is up."""
         return self.stack.currentWidget()
 
+    @property
+    def displays(self) -> list:
+        """Everything that shows the rotor, target, presets and moon: the maps and the compact view."""
+        return [*self.views, self.compact]
+
+    @property
+    def compact_shown(self) -> bool:
+        return self.centralWidget() is self.compact
+
     def show_view(self, key: str):
-        if key not in self.view_keys:
-            key = "world"
+        if key == COMPACT:
+            self._enter_compact()
+        else:
+            key = key if key in self.view_keys else "world"
+            self._show_map_view(key)
+        self.view_actions[key].setChecked(True)
+        if self.settings.view != key:
+            self.settings.view = key
+            self.settings.save()
+
+    def _enter_compact(self):
+        if self.compact_shown:
+            return
+        self._map_geometry = self.saveGeometry()
+        if self.isMaximized() or self.isFullScreen():
+            self.showNormal()
+        self.takeCentralWidget()
+        self.setCentralWidget(self.compact)
+        for a in self.zoom_actions:
+            a.setEnabled(False)
+        self.compact.setFocus()
+        # shrink to fit once the new layout has been worked out
+        QTimer.singleShot(0, lambda: self.resize(self.sizeHint()) if self.compact_shown else None)
+
+    def _leave_compact(self):
+        if not self.compact_shown:
+            return
+        self.takeCentralWidget()
+        self.setCentralWidget(self.stack)
+        for a in self.zoom_actions:
+            a.setEnabled(True)
+        if self._map_geometry is not None and not self._map_geometry.isEmpty():
+            self.restoreGeometry(self._map_geometry)
+        else:
+            self.resize(980, 900)
+
+    def _show_map_view(self, key: str):
+        self._leave_compact()
         i = self.view_keys.index(key)
         for v in self.views:
             v.control_panel = None
@@ -281,11 +346,43 @@ class MainWindow(QMainWindow):
         view.overlays_changed()
         self.controls.show()
         self.stack.setCurrentIndex(i)
-        self.view_actions[key].setChecked(True)
         self.views[i].setFocus()
-        if self.settings.view != key:
-            self.settings.view = key
-            self.settings.save()
+
+    def _wire_compact(self):
+        c = self.compact
+        c.bearingClicked.connect(self._on_compass_clicked)
+        c.hoverBearing.connect(lambda b: self.hover_label.setText("" if math.isnan(b) else f"bearing {b:.0f}°"))
+        c.turnBearing.connect(lambda: self.turn_to(self.bearing_box.value()))
+        c.turnGrid.connect(self.turn_to_grid)
+        c.presetChosen.connect(self.turn_to_preset)
+        c.longPathToggled.connect(self.set_long_path)
+        c.stop.connect(self.stop_rotor)
+        c.park.connect(self.park)
+        c.autoClicked.connect(self._on_compact_auto)
+        c.moonPointRequested.connect(self.point_at_moon)
+        c.moonTrackToggled.connect(self.set_moon_tracking)
+
+    def _sync_compact_boxes(self):
+        """The compact view's Bearing and Grid boxes and A button mirror the map panel's, which
+        the rest of the window reads and writes."""
+        for a, b in ((self.bearing_box, self.compact.bearing_box), (self.grid_box, self.compact.grid_box)):
+            b.setText(a.text())
+            a.textChanged.connect(lambda t, other=b: other.setText(t) if other.text() != t else None)
+            b.textChanged.connect(lambda t, other=a: other.setText(t) if other.text() != t else None)
+        self.compact.auto.setChecked(self.controls.auto.isChecked())
+        self.controls.auto.toggled.connect(self.compact.auto.setChecked)
+
+    def _on_compact_auto(self, on: bool):
+        self.set_auto_follow(on)
+        # refused (WSJT-X not listening): the map panel's A stayed off, so no toggle came back
+        self.compact.auto.setChecked(self.controls.auto.isChecked())
+
+    def _on_compass_clicked(self, bearing: float):
+        """A click on the compact view's compass: turn to exactly that heading (Long Path off)."""
+        if self.long_path:
+            self._show_long_path(False)
+        self.bearing_box.setValue(bearing)
+        self.turn_to(bearing)
 
     def _build_controls(self):
         """Bearing / Grid / Stop, drawn on the map; show_view() moves it to the visible map."""
@@ -303,8 +400,13 @@ class MainWindow(QMainWindow):
         QShortcut(QKeySequence("Ctrl+Shift+A"), self,
                   activated=lambda: self.set_auto_follow(not self.controls.auto.isChecked()))
         QShortcut(QKeySequence("Ctrl+P"), self, activated=self.park)
-        QShortcut(QKeySequence("Ctrl+G"), self, activated=lambda: (self.grid_box.setFocus(),
-                                                                   self.grid_box.selectAll()))
+        QShortcut(QKeySequence("Ctrl+G"), self, activated=self._focus_grid_box)
+        self._sync_compact_boxes()
+
+    def _focus_grid_box(self):
+        box = self.compact.grid_box if self.compact_shown else self.grid_box
+        box.setFocus()
+        box.selectAll()
 
     def _build_statusbar(self):
         sb = StatusBar()
@@ -448,7 +550,7 @@ class MainWindow(QMainWindow):
             else:
                 what = f"{what}, long path" if what else "long path"
             lat = lon = None   # the line now heads away from the place: no cross-hair on it
-        for v in self.views:
+        for v in self.displays:
             v.set_target(lat, lon, bearing, short_path)
         return bearing, (f"{what} — {bearing:.0f}°" if what else f"{bearing:.0f}°")
 
@@ -473,14 +575,14 @@ class MainWindow(QMainWindow):
     def _apply_moon(self, on: bool):
         if not on and self.moon_tracking:
             self._end_moon_tracking("Moon hidden: Track Moon stopped")
-        for v in self.views:
+        for v in self.displays:
             v.set_show_moon(on)
         if on:
             self._moon_timer.start()
             self._moon_tick()
         else:
             self._moon_timer.stop()
-            for v in self.views:
+            for v in self.displays:
                 v.set_moon(None)
 
     def moon_step(self) -> float:
@@ -491,7 +593,7 @@ class MainWindow(QMainWindow):
 
     def _moon_tick(self):
         info = self._moon_now() if self.settings.show_moon else None
-        for v in self.views:
+        for v in self.displays:
             v.set_moon(info)
         if not self.moon_tracking:
             return
@@ -541,7 +643,7 @@ class MainWindow(QMainWindow):
             return
         info = self._moon_now() if self.settings.show_moon else None
         if info is None or info.el < 0.0:
-            for v in self.views:
+            for v in self.displays:
                 v.set_moon_tracking(False)
             self.statusBar().showMessage(
                 "Turn on View ▸ Moon first" if not self.settings.show_moon
@@ -551,13 +653,13 @@ class MainWindow(QMainWindow):
         if self.long_path:
             self._show_long_path(False)
         self._moon_aim = info.az
-        for v in self.views:
+        for v in self.displays:
             v.set_moon_tracking(True)
         self._aim_at_moon(info)
 
     def _end_moon_tracking(self, message: str = ""):
         self._moon_aim = None
-        for v in self.views:
+        for v in self.displays:
             v.set_moon_tracking(False)
         if message:
             self.statusBar().showMessage(message, 10000)
@@ -646,7 +748,7 @@ class MainWindow(QMainWindow):
 
     def _apply_beamwidth(self):
         bw = min(180, max(5, int(self.settings.beamwidth_deg)))
-        for v in self.views:
+        for v in self.displays:
             v.set_beamwidth(bw)
 
     def _apply_controls_position(self, corner: str):
@@ -662,7 +764,7 @@ class MainWindow(QMainWindow):
 
     def _apply_presets(self):
         presets = self.settings.presets
-        for v in self.views:
+        for v in self.displays:
             v.set_presets(presets)
         for sc in self._preset_shortcuts:
             sc.setEnabled(False)
@@ -730,10 +832,15 @@ class MainWindow(QMainWindow):
         self.bearing_box.setValue(round(heading) % 360)
         self.turn_to(heading, what=f"preset “{label}”")
 
+    def _set_grid_error(self, on: bool):
+        """Mark the Grid box (on the maps and in the compact view) as holding a bad square."""
+        self.controls.grid_field.set_error(on)
+        self.compact.grid_field.set_error(on)
+
     def turn_to_grid(self):
         text = self.grid_box.text().strip()
         if not geo.is_valid_grid(text):
-            self.controls.grid_field.set_error(True)
+            self._set_grid_error(True)
             self.statusBar().showMessage(
                 f"'{text}' is not a complete Maidenhead grid square — enter 6 characters, e.g. JN18eu", 8000)
             return
@@ -747,7 +854,7 @@ class MainWindow(QMainWindow):
             return
         grid = geo.normalize_grid(grid)
         self.grid_box.setText(grid)
-        self.controls.grid_field.set_error(False)
+        self._set_grid_error(False)
         lat, lon = geo.grid_to_latlon(grid)
         lat0, lon0 = geo.grid_to_latlon(self.settings.grid)
         bearing, dist = geo.bearing_distance(lat0, lon0, lat, lon)
@@ -804,7 +911,7 @@ class MainWindow(QMainWindow):
         self.bearing_box.setValue(round(bearing) % 360)
         grid = geo.latlon_to_grid(lat, lon, 6)
         self.grid_box.setText(grid)
-        self.controls.grid_field.set_error(False)
+        self._set_grid_error(False)
         self.turn_to(bearing, lat, lon, grid)
 
     def _on_path_chosen(self, lat, lon, bearing, dist, long_path: bool):
@@ -814,7 +921,7 @@ class MainWindow(QMainWindow):
 
     def _show_long_path(self, on: bool):
         self.long_path = on
-        for v in self.views:
+        for v in self.displays:
             v.set_long_path(on)
 
     def set_long_path(self, on: bool):
@@ -856,7 +963,7 @@ class MainWindow(QMainWindow):
         else:
             self.conn_label.setText("  ○ Not connected")
             self.conn_label.setStyleSheet("color: #ff5d5d;")
-        for v in getattr(self, "views", []):
+        for v in getattr(self, "displays", []):
             v.set_rotor(v.rotor_az, ok)
         if ok and getattr(self, "_moon_aim", None) is not None:
             info = self._moon_now()               # Track Moon was waiting for the rotor
@@ -864,7 +971,7 @@ class MainWindow(QMainWindow):
                 self._aim_at_moon(info)
 
     def _on_position(self, az, _el):
-        for v in self.views:
+        for v in self.displays:
             v.set_rotor(az, True)
 
     def _on_rotor_error(self, msg: str):
@@ -911,6 +1018,8 @@ class MainWindow(QMainWindow):
         """Window, zoom, Long Path, Track Moon, the last target and the heard squares."""
         s = self.settings
         s.window_geometry = bytes(self.saveGeometry().toBase64()).decode("ascii")
+        map_geo = self._map_geometry if self.compact_shown else self.saveGeometry()
+        s.map_window_geometry = bytes(map_geo.toBase64()).decode("ascii") if map_geo is not None else ""
         s.view_state_json = json.dumps({k: v.view_state() for k, v in zip(self.view_keys, self.views)})
         s.long_path = self.long_path
         s.moon_tracking = self.moon_tracking
@@ -930,6 +1039,9 @@ class MainWindow(QMainWindow):
         s = self.settings
         if s.window_geometry:
             self.restoreGeometry(QByteArray.fromBase64(s.window_geometry.encode("ascii")))
+        if s.map_window_geometry and self.compact_shown:
+            # the map-sized window to go back to when a map view is chosen
+            self._map_geometry = QByteArray.fromBase64(s.map_window_geometry.encode("ascii"))
         try:
             states = json.loads(s.view_state_json or "{}")
         except ValueError:
@@ -961,7 +1073,7 @@ class MainWindow(QMainWindow):
             info = self._moon_now() if s.show_moon else None
             if info is not None and info.el >= 0.0:
                 self._moon_aim = info.az
-                for v in self.views:
+                for v in self.displays:
                     v.set_moon_tracking(True)
                 if self.rotor.is_connected:
                     self._aim_at_moon(info)

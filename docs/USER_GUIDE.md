@@ -174,6 +174,7 @@ Choose a view from the **View** menu:
 | **Western Europe** | `Ctrl+3` | Regional map of Europe with a Maidenhead grid. |
 | **Asia / Pacific** | `Ctrl+4` | Regional map with Japan near the middle, from Myanmar and Indonesia to Kamchatka, with a Maidenhead grid. |
 | **Australia / New Zealand** | `Ctrl+5` | Regional map of Australia (with state borders) and New Zealand, with a Maidenhead grid. |
+| **Compact** | `Ctrl+6` | No map: a small window with a compass, the presets and the rotor buttons. See [Compact view](#compact-view). |
 
 The regional views use a flat (equidistant cylindrical) projection. In it, Maidenhead
 **fields** (e.g. `FN`, 20°×10°), **squares** (`FN42`, 2°×1°) and **subsquares** (`FN42la`,
@@ -205,6 +206,29 @@ at the poles.
 
 **View ▸ Maidenhead grid** and **View ▸ State / province borders** switch those
 layers on and off. **View ▸ Distance rings** applies to the world view.
+
+### Compact view
+
+**View ▸ Compact** (`Ctrl+6`) swaps the map for a small horizontal window, handy to keep
+open beside WSJT-X or a logger. The window shrinks to fit. When you go back to a map view
+it returns to the size and position it had there.
+
+* **Compass (left):** the orange needle from the centre is the rotor heading, with the
+  beamwidth shaded around it and the heading in figures. The dashed line is the target
+  (yellow on the long path). With **View ▸ Moon** on, a dot on the rim shows the moon's
+  azimuth, dimmed while it is below the horizon. **Click anywhere on the compass** to turn
+  the antenna to that heading. A click is always the heading itself, so it turns
+  **Long Path** off, like Park does.
+* **Bearing** box below the compass: type a heading and press `Enter`. It's the same
+  box as on the maps, so it always shows the same value.
+* **Presets (middle):** all eight slots, 1–4 in the first column and 5–8 in the second.
+  Unused slots are dimmed and show their `Alt+N` shortcut. Fill them in under
+  **Main ▸ Setup… ▸ Presets**. The preset you last turned to is outlined in blue.
+* **Buttons (right):** **Grid** box and **Turn**, **Long Path**, **Stop**, **Park**,
+  **Auto** (automatic positioning, the map views' **A**) and, with **View ▸ Moon** on,
+  **Point at Moon** and **Track Moon**.
+
+Every keyboard shortcut works as on the maps. The zoom commands are off, as there is no map.
 
 ### Grey line
 
@@ -329,7 +353,8 @@ added to its name (e.g. `mymap.png.title`).
 When you close MP Rotor Control it remembers, as well as everything in Setup and the
 View menu:
 
-* the window's size and position
+* the window's size and position (the compact view's and the map views' separately)
+* which view was showing, the compact view included
 * the zoom and pan of each map
 * **Long Path**, and **A** (automatic positioning)
 * the last target: the Bearing and Grid boxes, the target line and the TARGET read-out.

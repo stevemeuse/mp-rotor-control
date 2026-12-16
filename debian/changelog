@@ -1,3 +1,15 @@
+mp-rotor-control (1.7.6) unstable; urgency=medium
+
+  * New compact view (View > Compact, Ctrl+6): a small horizontal window
+    with no map. A compass rose shows the rotor heading as a needle from
+    the centre and turns the antenna wherever you click it, with a Bearing
+    box below. All eight preset slots sit in a grid (unused ones dimmed),
+    and the Grid box, Long Path, Stop, Park, Auto and the moon buttons are
+    on the right. The window shrinks to fit and returns to its map size
+    when you switch back.
+
+ -- Steve Meuse (N1JFU) <stevemeuse@users.noreply.github.com>  Wed, 16 Dec 2026 12:00:00 -0500
+
 mp-rotor-control (1.7.5) unstable; urgency=medium
 
   * Fixed preset buttons disappearing after Setup > OK. Only the Long Path

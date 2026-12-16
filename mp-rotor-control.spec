@@ -1,5 +1,5 @@
 Name:           mp-rotor-control
-Version:        1.7.5
+Version:        1.7.6
 Release:        1%{?dist}
 Summary:        Antenna rotor control on a great-circle world map
 License:        GPL-3.0-or-later AND LicenseRef-Public-Domain
@@ -52,6 +52,9 @@ make install DESTDIR=%{buildroot} PREFIX=%{_prefix} PYTHON=%{__python3}
 %{_mandir}/man1/%{name}.1*
 
 %changelog
+* Wed Dec 16 2026 Steve Meuse (N1JFU) <stevemeuse@users.noreply.github.com> - 1.7.6-1
+- New compact view (View > Compact, Ctrl+6): a small horizontal window with no map. A compass rose shows the rotor heading as a needle from the centre and turns the antenna wherever you click it, with a Bearing box below. All eight preset slots sit in a grid (unused ones dimmed), and the Grid box, Long Path, Stop, Park, Auto and the moon buttons are on the right. The window shrinks to fit and returns to its map size when you switch back.
+
 * Wed Dec 16 2026 Steve Meuse (N1JFU) <stevemeuse@users.noreply.github.com> - 1.7.5-1
 - Fixed preset buttons disappearing after Setup > OK. Only the Long Path button stayed on screen: the map placed the button panel before the new preset buttons had been shown, so the panel grew past the bottom of the window.
 

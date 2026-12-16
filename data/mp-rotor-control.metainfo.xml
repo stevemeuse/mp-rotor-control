@@ -20,6 +20,13 @@
   <launchable type="desktop-id">mp-rotor-control.desktop</launchable>
   <categories><category>HamRadio</category></categories>
   <releases>
+    <release version="1.7.6" date="2026-12-16">
+      <description>
+        <ul>
+          <li>New compact view (View &gt; Compact, Ctrl+6): a small horizontal window with no map. A compass rose shows the rotor heading as a needle from the centre and turns the antenna wherever you click it, with a Bearing box below. All eight preset slots sit in a grid (unused ones dimmed), and the Grid box, Long Path, Stop, Park, Auto and the moon buttons are on the right. The window shrinks to fit and returns to its map size when you switch back.</li>
+        </ul>
+      </description>
+    </release>
     <release version="1.7.5" date="2026-12-16">
       <description>
         <ul>

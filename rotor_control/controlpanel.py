@@ -25,6 +25,12 @@ def _big_font(base: QFont) -> QFont:
     return f
 
 
+def grid_validator(parent) -> QRegularExpressionValidator:
+    """Accepts a Maidenhead locator as it is typed: up to 8 characters."""
+    return QRegularExpressionValidator(
+        QRegularExpression(r"^[A-Ra-r]{0,2}([0-9]{0,2}([A-Xa-x]{0,2}([0-9]{0,2})?)?)?$"), parent)
+
+
 class FieldBox(QWidget):
     """A preset-style box holding a grey label and an editable bold value."""
 
@@ -158,8 +164,7 @@ class ControlPanel(QWidget):
         self.grid_box.setToolTip("Maidenhead grid square to point at (6 characters, e.g. JN18eu). "
                                  "Press Enter to turn. Ctrl+G jumps here.")
         self.grid_box.setMaxLength(8)
-        self.grid_box.setValidator(QRegularExpressionValidator(
-            QRegularExpression(r"^[A-Ra-r]{0,2}([0-9]{0,2}([A-Xa-x]{0,2}([0-9]{0,2})?)?)?$"), self))
+        self.grid_box.setValidator(grid_validator(self))
         self.grid_box.setFixedWidth(QFontMetrics(_big_font(self.font())).horizontalAdvance("FN42la00") + 4)
         self.grid_box.returnPressed.connect(self.turnGrid)
         self.grid_box.textEdited.connect(lambda _t: self.grid_field.set_error(False))

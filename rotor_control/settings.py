@@ -24,7 +24,7 @@ class Settings:
     grid: str = ""
     units: str = "km"                 # "km" | "mi"
     map_file: str = ""
-    view: str = "world"               # "world" or a regions.Region key
+    view: str = "world"               # "world", a regions.Region key or "compact"
     show_rings: bool = True
     show_grid: bool = True
     show_states: bool = True
@@ -41,6 +41,7 @@ class Settings:
     park_heading: int = 0             # the P button turns here
     # --- session state, saved on exit and restored at start-up
     window_geometry: str = ""         # base64 QMainWindow.saveGeometry()
+    map_window_geometry: str = ""     # the same, for the map views while the compact view is up
     long_path: bool = False
     moon_tracking: bool = False       # resumed only if the moon is still up
     last_target_json: str = ""        # the last turn: bearing/place/label and the two boxes

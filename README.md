@@ -57,6 +57,8 @@ It can also highlight the map based on WSJT/JTDX UDP broadcast packets:
   over the network to a running rotctld
 - **Hover info:** country, grid square, bearing and distance under the cursor
 - **Swappable base maps:** vector country maps or satellite imagery, or add your own
+- **Compact view:** a small window with a click-to-turn compass, all eight presets and
+  the rotor buttons, for when you don't need the map
 - On-map controls you can place in any corner, zoom and pan, and keyboard shortcuts
   throughout
 - Native **.deb** and **.rpm** packages, Qt 6 on X11 and Wayland
@@ -243,6 +245,7 @@ License: GPL-3.0-or-later (required by PyQt6). Map data: public domain (see `map
 | `rotor_control/basemap.py` | Shared view behaviour: click/drag/zoom, heading read-out |
 | `rotor_control/mapview.py` | World view: azimuthal-equidistant map |
 | `rotor_control/regionview.py` | Regional views with Maidenhead grid and great-circle paths |
+| `rotor_control/compactview.py` | Compact view: compass rose, preset grid and buttons, no map |
 | `rotor_control/regions.py` | Region list (add one here to get a new View menu entry) |
 | `rotor_control/geo.py` | Maidenhead, great-circle bearing/distance, projection maths |
 | `rotor_control/hamlib.py` | Rotor model list, managed `rotctld`, async TCP client |
