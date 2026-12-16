@@ -1,5 +1,5 @@
 Name:           mp-rotor-control
-Version:        1.7.6
+Version:        1.7.7
 Release:        1%{?dist}
 Summary:        Antenna rotor control on a great-circle world map
 License:        GPL-3.0-or-later AND LicenseRef-Public-Domain
@@ -12,6 +12,8 @@ BuildRequires:  make
 BuildRequires:  python3
 Requires:       python3
 Requires:       hamlib
+# keeps callsign-lookup passwords in the system keyring; without it they are asked for each session
+Recommends:     python3-keyring
 %if 0%{?suse_version}
 Requires:       python3-PyQt6
 Requires:       python3-numpy
@@ -52,6 +54,9 @@ make install DESTDIR=%{buildroot} PREFIX=%{_prefix} PYTHON=%{__python3}
 %{_mandir}/man1/%{name}.1*
 
 %changelog
+* Wed Dec 16 2026 Steve Meuse (N1JFU) <stevemeuse@users.noreply.github.com> - 1.7.7-1
+- Callsign lookup: a new Call box on every map and in the compact view turns the antenna to a station's grid square. Sources, set up in Setup > Callsign lookup and tried in order: QRZ.com (grids need an XML subscription), HamQTH (free account), Callook.info (US, no account), a CALL3.TXT file, and as a last resort the middle of the callsign's country from cty.dat. Passwords are kept in the system keyring (python3-keyring), or asked for once per session. Automatic positioning now looks up stations WSJT-X selects without a grid.
+
 * Wed Dec 16 2026 Steve Meuse (N1JFU) <stevemeuse@users.noreply.github.com> - 1.7.6-1
 - New compact view (View > Compact, Ctrl+6): a small horizontal window with no map. A compass rose shows the rotor heading as a needle from the centre and turns the antenna wherever you click it, with a Bearing box below. All eight preset slots sit in a grid (unused ones dimmed), and the Grid box, Long Path, Stop, Park, Auto and the moon buttons are on the right. The window shrinks to fit and returns to its map size when you switch back.
 

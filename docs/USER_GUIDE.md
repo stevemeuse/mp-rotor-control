@@ -43,6 +43,7 @@ map" used by amateur radio operators. In this projection:
 | Track the moon | **Track Moon** button, or **Ctrl+Shift+M** (silver while on) |
 | Turn to a typed bearing | Type it in the **Bearing** box and press Enter or **Turn**. Up/Down or the mouse wheel step it, Shift for 10° |
 | Turn to a grid square | Type it in the **Grid** box (e.g. `JN18eu`) and press Enter or **Turn**. `Ctrl+G` jumps to the box |
+| Turn to a callsign | Type it in the **Call** box (e.g. `W1AW`) and press Enter or **Turn**. `Ctrl+F` jumps to the box. See [Callsign lookup](#callsign-lookup) |
 | Turn to a preset | Click a preset button (lower-right of the map) or press **Alt+1** … **Alt+8** |
 | Stop the rotor | **Stop** button or **Esc** |
 | Follow the station selected in WSJT-X / JTDX | **A** button beside Stop, or **Ctrl+Shift+A** (green while on) |
@@ -56,7 +57,7 @@ map" used by amateur radio operators. In this projection:
   On the regional maps the beam's edges follow great circles, just like the heading.
 * The **dashed blue line** and cross-hair show the **target** you clicked.
 * The large readouts at top left show the rotor and target headings in degrees.
-* The **Bearing**, **Grid** and **Stop** controls sit in a row on the map, in the same
+* The **Bearing**, **Call**, **Grid** and **Stop** controls sit in a row on the map, in the same
   style as the presets. Choose its corner in **View ▸ Controls position**: top left (the
   default), top right, bottom left or bottom right. Anything already in that corner moves
   aside, and on the world map the globe resizes so the row never covers it. A grid square
@@ -82,6 +83,43 @@ map" used by amateur radio operators. In this projection:
 
 Bearings are true (geographic) north, calculated along the great circle from your grid
 square. For example, from FN42la (Massachusetts) France is at about 55°.
+
+## Callsign lookup
+
+Type a callsign in the **Call** box and press Enter (or **Turn**). MP Rotor Control looks
+it up, fills the **Grid** box with the station's grid square, and turns the antenna there.
+The status bar names the station, its town, which source answered, and the distance.
+Portable calls work: `DL/W1AW` and `W1AW/P` look up W1AW. `/MM` and `/AM` stations have no
+fixed location, so the antenna stays put.
+
+Set the sources up in **Main ▸ Setup… ▸ Callsign lookup**. They are tried in this order,
+and the first that knows the grid square wins:
+
+| Source | Needs | Notes |
+|---|---|---|
+| **QRZ.com** | QRZ username and password | Grid squares only with an **XML Logbook Data** subscription. Without one, QRZ gives the name and country, and the sources below are tried for the grid. The Logbook API key is a different thing and doesn't work here. |
+| **HamQTH.com** | A free hamqth.com account | Worldwide. The grid square is there when the operator entered one, or worked out from their coordinates. |
+| **Callook.info** | Nothing | US callsigns only (FCC data). The grid comes from the licence address, which may not be where the station is. |
+| **CALL3.TXT** | The file | An offline `CALL,GRID` list. JTDX and older WSJT versions use one; **Use JTDX / WSJT-X copy** finds yours. |
+| **Country (cty.dat)** | Nothing | Last resort: the DXCC country from the prefix. The antenna points at the **middle of the country**, the status bar says *country only*, and the Grid box is left empty. Close enough for DX on a wide beam, but not for a big country close by. |
+
+**Without a QRZ subscription**, a free HamQTH account plus Callook.info, CALL3.TXT and the
+country fallback cover most stations.
+
+**Passwords** are kept in the system keyring: GNOME Keyring or KWallet on Linux, the
+Keychain on macOS, the Credential Manager on Windows. They are never written to the
+settings file. Without a keyring (or without the `python3-keyring` package), leave the
+password empty in Setup. The program asks for it at the first lookup and remembers it
+until you quit. If a service turns the password down, the status bar says so, and the
+next lookup asks again.
+
+**cty.dat** is the country list kept by AD1C at country-files.com. MP Rotor Control uses
+the newest copy it can find: its own download, or the one installed with WSJT-X
+(`hamradio-files`). If that copy is more than a month old, it downloads a new one in the
+background. **Update now** in Setup fetches it at once.
+
+With **A** (automatic positioning) on, a station selected in WSJT-X or JTDX without a grid
+square is looked up the same way.
 
 ## Preset headings
 
@@ -153,10 +191,10 @@ as if you had clicked the map. Typing a call and grid into WSJT-X, or pressing i
   above). Without it the button won't stay on, and the status bar says why.
 * Turning A on aims straight away at the station already selected, if there is one. A stays
   on, or off, the next time you start the program.
-* The antenna only turns when the selection **changes** to a station with a grid square.
-  If WSJT-X has no grid for the station (a reply such as `N1JFU K1ABC -12` doesn't carry
-  one, and WSJT-X only fills it from your `CALL3.TXT`), the status bar says so and the
-  antenna stays put until a grid arrives.
+* The antenna only turns when the selection **changes**. If WSJT-X has no grid for the
+  station (a reply such as `N1JFU K1ABC -12` doesn't carry one), the callsign is looked up
+  instead, as if you had typed it in the **Call** box (see
+  [Callsign lookup](#callsign-lookup)).
 * Grids from FT8 and FT4 are 4 characters (about 150 × 110 km), which is plenty for DX
   but can be several degrees out for nearby stations.
 * **Long Path** applies: with it on, the antenna goes to the long path to the station.
@@ -224,7 +262,7 @@ it returns to the size and position it had there.
 * **Presets (middle):** all eight slots, 1–4 in the first column and 5–8 in the second.
   Unused slots are dimmed and show their `Alt+N` shortcut. Fill them in under
   **Main ▸ Setup… ▸ Presets**. The preset you last turned to is outlined in blue.
-* **Buttons (right):** **Grid** box and **Turn**, **Long Path**, **Stop**, **Park**,
+* **Buttons (right):** **Call** and **Grid** boxes with their **Turn** buttons, **Long Path**, **Stop**, **Park**,
   **Auto** (automatic positioning, the map views' **A**) and, with **View ▸ Moon** on,
   **Point at Moon** and **Track Moon**.
 
@@ -357,7 +395,7 @@ View menu:
 * which view was showing, the compact view included
 * the zoom and pan of each map
 * **Long Path**, and **A** (automatic positioning)
-* the last target: the Bearing and Grid boxes, the target line and the TARGET read-out.
+* the last target: the Bearing, Call and Grid boxes, the target line and the TARGET read-out.
   They are drawn again at start-up, but the antenna is **not** turned.
 * the heard grid squares, as long as they haven't faded out in the meantime
 * **Track Moon**: it carries on (once the rotor connects) if the moon is still up;

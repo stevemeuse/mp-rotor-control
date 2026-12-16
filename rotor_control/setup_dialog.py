@@ -2,14 +2,17 @@
 
 from __future__ import annotations
 
-from PyQt6.QtCore import QRegularExpression, Qt
+import time
+from pathlib import Path
+
+from PyQt6.QtCore import QRegularExpression, Qt, QTimer
 from PyQt6.QtGui import QRegularExpressionValidator
 from PyQt6.QtWidgets import (QButtonGroup, QCheckBox, QComboBox, QCompleter, QDialog,
-                             QDialogButtonBox, QFormLayout, QGridLayout, QGroupBox, QHBoxLayout,
+                             QDialogButtonBox, QFileDialog, QFormLayout, QGridLayout, QGroupBox, QHBoxLayout,
                              QLabel, QLineEdit, QPushButton, QRadioButton, QSizePolicy, QSpinBox, QTabWidget,
                              QVBoxLayout, QWidget)
 
-from . import geo, hamlib, wsjtx
+from . import callsign, credentials, geo, hamlib, wsjtx
 from .serialports import list_serial_ports, user_can_access
 from .settings import BAUD_RATES, MAX_PRESETS, PRESET_LABEL_MAX, Settings
 
@@ -30,6 +33,7 @@ class SetupDialog(QDialog):
         self.tabs.addTab(main_page, "Station && Rotor")
         self.tabs.addTab(self._build_presets_page(), "Presets")
         self.tabs.addTab(self._build_wsjtx_page(), "WSJT-X")
+        self.tabs.addTab(self._build_lookup_page(), "Callsign lookup")
 
         # ---------------------------------------------------------- station
         station = QGroupBox("Station")
@@ -218,6 +222,106 @@ class SetupDialog(QDialog):
         lay.addStretch(1)
         return page
 
+    def _build_lookup_page(self) -> QWidget:
+        s = self._s
+        page = QWidget()
+        lay = QVBoxLayout(page)
+        intro = QLabel(
+            "Type a callsign in the <b>Call</b> box and press Enter: it is looked up in the sources "
+            "below, in this order, and the antenna turns to its grid square. Use any or all of them; "
+            "the first that knows the grid square wins.")
+        intro.setWordWrap(True)
+        lay.addWidget(intro)
+
+        self.lookup_accounts: dict[str, tuple[QLineEdit, QLineEdit]] = {}
+        for service, title, note in (
+                ("qrz", "QRZ.com",
+                 "Your QRZ.com username and password (not the Logbook API key). QRZ gives grid squares "
+                 "only to accounts with an <b>XML Logbook Data</b> subscription; without one it "
+                 "gives the name and country, and the sources below are tried for the grid."),
+                ("hamqth", "HamQTH.com",
+                 "Free: make an account at hamqth.com. Worldwide, with grid squares for stations "
+                 "that entered one.")):
+            box = QGroupBox(title)
+            f = QFormLayout(box)
+            n = QLabel(note)
+            n.setWordWrap(True)
+            n.setTextFormat(Qt.TextFormat.RichText)
+            f.addRow(n)
+            user = QLineEdit(getattr(s, f"{service}_user"))
+            user.setPlaceholderText("leave empty not to use " + title)
+            pw = QLineEdit()
+            pw.setEchoMode(QLineEdit.EchoMode.Password)
+            pw.setPlaceholderText("saved — type to change" if credentials.get_password(service, user.text())
+                                  else "asked for at the first lookup if left empty")
+            f.addRow("Username:", user)
+            f.addRow("Password:", pw)
+            lay.addWidget(box)
+            self.lookup_accounts[service] = (user, pw)
+        kr = QLabel(credentials.keyring_description())
+        kr.setStyleSheet("color: palette(mid);")
+        kr.setWordWrap(True)
+        lay.addWidget(kr)
+
+        self.use_callook = QCheckBox("Callook.info for US callsigns (free, no account; FCC licence address)")
+        self.use_callook.setChecked(s.use_callook)
+        lay.addWidget(self.use_callook)
+
+        call3 = QGroupBox("CALL3.TXT (offline callsign and grid list)")
+        c3 = QHBoxLayout(call3)
+        self.call3_file = QLineEdit(s.call3_file)
+        self.call3_file.setPlaceholderText("leave empty not to use a CALL3.TXT")
+        browse = QPushButton("Browse…")
+        browse.clicked.connect(self._browse_call3)
+        found = callsign.call3_candidates()
+        find = QPushButton("Use JTDX / WSJT-X copy")
+        find.setEnabled(bool(found))
+        find.setToolTip(str(found[0]) if found else "No CALL3.TXT found in the JTDX or WSJT-X folders")
+        if found:
+            find.clicked.connect(lambda: self.call3_file.setText(str(found[0])))
+        c3.addWidget(self.call3_file, 1)
+        c3.addWidget(browse)
+        c3.addWidget(find)
+        lay.addWidget(call3)
+
+        cty = QHBoxLayout()
+        self.use_cty = QCheckBox("Otherwise aim at the middle of the callsign's country (cty.dat)")
+        self.use_cty.setChecked(s.use_cty)
+        self.cty_update = QPushButton("Update now")
+        self.cty_update.setToolTip(f"Download the latest cty.dat from {callsign.CTY_URL}")
+        self.cty_update.clicked.connect(self._update_cty)
+        cty.addWidget(self.use_cty, 1)
+        cty.addWidget(self.cty_update)
+        lay.addLayout(cty)
+        self.cty_info = QLabel()
+        self.cty_info.setStyleSheet("color: palette(mid);")
+        lay.addWidget(self.cty_info)
+        self._show_cty_info()
+        lay.addStretch(1)
+        return page
+
+    def _browse_call3(self):
+        start = self.call3_file.text() or str(Path.home())
+        path, _ = QFileDialog.getOpenFileName(self, "Choose CALL3.TXT", start, "CALL3 files (*.txt *.TXT);;All files (*)")
+        if path:
+            self.call3_file.setText(path)
+
+    def _show_cty_info(self):
+        p = callsign.newest_cty()
+        if p is None:
+            self.cty_info.setText("No cty.dat yet: it is downloaded from country-files.com when first needed.")
+        else:
+            when = time.strftime("%Y-%m-%d", time.localtime(p.stat().st_mtime))
+            self.cty_info.setText(f"Using {p} ({when})")
+
+    def _update_cty(self):
+        lookup = getattr(self.parent(), "callsigns", None)
+        if lookup is None:
+            return
+        lookup.refresh_cty(force=True)
+        self.cty_info.setText("Downloading cty.dat…")
+        QTimer.singleShot(4000, self._show_cty_info)
+
     def _build_wsjtx_page(self) -> QWidget:
         s = self._s
         page = QWidget()
@@ -374,4 +478,11 @@ class SetupDialog(QDialog):
         s.net_port = self.port.value()
         s.auto_connect = self.auto_connect.isChecked()
         s.preset_slots = [(le.text(), sb.value()) for le, sb in self.preset_rows]
+        for service, (user, pw) in self.lookup_accounts.items():
+            setattr(s, f"{service}_user", user.text().strip())
+            if user.text().strip() and pw.text():
+                credentials.set_password(service, user.text().strip(), pw.text())
+        s.use_callook = self.use_callook.isChecked()
+        s.call3_file = self.call3_file.text().strip()
+        s.use_cty = self.use_cty.isChecked()
         self.accept()

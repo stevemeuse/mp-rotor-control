@@ -23,6 +23,7 @@ Depends: ${misc:Depends},
          python3-numpy,
          python3-pyqt6,
          python3-serial,
+Recommends: python3-keyring
 Description: antenna rotor control on a great-circle world map
  MP Rotor Control shows an azimuthal-equidistant world map centred on the
  station's Maidenhead grid square, draws the live heading of the antenna

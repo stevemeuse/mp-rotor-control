@@ -11,10 +11,11 @@ from pathlib import Path
 from PyQt6.QtCore import QByteArray, QCoreApplication, QSettings, QSize, Qt, QTimer, QUrl
 from PyQt6.QtGui import (QAction, QActionGroup, QDesktopServices, QIcon, QKeySequence, QPainter, QPalette,
                          QShortcut)
-from PyQt6.QtWidgets import (QApplication, QDialog, QLabel, QMainWindow, QMessageBox, QStackedWidget,
+from PyQt6.QtWidgets import (QApplication, QDialog, QInputDialog, QLabel, QLineEdit, QMainWindow, QMessageBox,
+                             QStackedWidget,
                              QStatusBar, QTextBrowser, QVBoxLayout)
 
-from . import __author__, __url__, __version__, aurora, geo, hamlib, maps, tropo, wsjtx
+from . import __author__, __url__, __version__, aurora, callsign, credentials, geo, hamlib, maps, tropo, wsjtx
 from .mapview import WorldView
 from .compactview import CompactView
 from .controlpanel import ControlPanel
@@ -150,6 +151,13 @@ class MainWindow(QMainWindow):
         # decodes arrive in bursts at the end of each period: repaint once per burst
         self._heard_repaint = QTimer(self, singleShot=True, interval=250, timeout=self._refresh_heard)
         self._heard_fade = QTimer(self, interval=20_000, timeout=self._refresh_heard)
+
+        self.callsigns = callsign.CallsignLookup(self._password_for, self)
+        self.callsigns.finished.connect(self._on_call_found)
+        self.callsigns.loginFailed.connect(self._on_lookup_login_failed)
+        self._call_rid = 0              # the lookup whose answer we're waiting for
+        self._call_via = ""             # who asked for it, e.g. "via WSJT-X"
+        self._apply_lookup_sources()
 
         self._build_menus()
         self._build_controls()
@@ -354,6 +362,7 @@ class MainWindow(QMainWindow):
         c.hoverBearing.connect(lambda b: self.hover_label.setText("" if math.isnan(b) else f"bearing {b:.0f}°"))
         c.turnBearing.connect(lambda: self.turn_to(self.bearing_box.value()))
         c.turnGrid.connect(self.turn_to_grid)
+        c.turnCall.connect(self.turn_to_call)
         c.presetChosen.connect(self.turn_to_preset)
         c.longPathToggled.connect(self.set_long_path)
         c.stop.connect(self.stop_rotor)
@@ -365,7 +374,8 @@ class MainWindow(QMainWindow):
     def _sync_compact_boxes(self):
         """The compact view's Bearing and Grid boxes and A button mirror the map panel's, which
         the rest of the window reads and writes."""
-        for a, b in ((self.bearing_box, self.compact.bearing_box), (self.grid_box, self.compact.grid_box)):
+        for a, b in ((self.bearing_box, self.compact.bearing_box), (self.grid_box, self.compact.grid_box),
+                     (self.call_box, self.compact.call_box)):
             b.setText(a.text())
             a.textChanged.connect(lambda t, other=b: other.setText(t) if other.text() != t else None)
             b.textChanged.connect(lambda t, other=a: other.setText(t) if other.text() != t else None)
@@ -392,6 +402,9 @@ class MainWindow(QMainWindow):
         self.controls.corner = self.settings.controls_position
         self.bearing_box = self.controls.bearing_box
         self.grid_box = self.controls.grid_box
+        self.call_box = self.controls.call_box
+        self.controls.turnCall.connect(self.turn_to_call)
+        QShortcut(QKeySequence("Ctrl+F"), self, activated=self._focus_call_box)
         self.controls.turnBearing.connect(lambda: self.turn_to(self.bearing_box.value()))
         self.controls.turnGrid.connect(self.turn_to_grid)
         self.controls.stop.connect(self.stop_rotor)
@@ -402,6 +415,11 @@ class MainWindow(QMainWindow):
         QShortcut(QKeySequence("Ctrl+P"), self, activated=self.park)
         QShortcut(QKeySequence("Ctrl+G"), self, activated=self._focus_grid_box)
         self._sync_compact_boxes()
+
+    def _focus_call_box(self):
+        box = self.compact.call_box if self.compact_shown else self.call_box
+        box.setFocus()
+        box.selectAll()
 
     def _focus_grid_box(self):
         box = self.compact.grid_box if self.compact_shown else self.grid_box
@@ -492,6 +510,7 @@ class MainWindow(QMainWindow):
         self._apply_station()
         self._apply_presets()
         self._apply_wsjtx()
+        self._apply_lookup_sources()
         for v in self.views:
             v.set_units(self.settings.units)
         self._apply_beamwidth()
@@ -856,15 +875,94 @@ class MainWindow(QMainWindow):
         self.grid_box.setText(grid)
         self._set_grid_error(False)
         lat, lon = geo.grid_to_latlon(grid)
+        self._aim_at_point(lat, lon, grid, who)
+
+    def _aim_at_point(self, lat: float, lon: float, place: str, who: str = ""):
+        """Turn toward a point; the status bar says "who, place (country, distance)"."""
+        if not geo.is_valid_grid(self.settings.grid):
+            self.statusBar().showMessage("Set your own grid square in Main ▸ Setup… first", 8000)
+            return
         lat0, lon0 = geo.grid_to_latlon(self.settings.grid)
         bearing, dist = geo.bearing_distance(lat0, lon0, lat, lon)
         d = dist / geo.KM_PER_MILE if self.settings.units == "mi" else dist
         country = self.countries.lookup(lat, lon)
-        what = f"{grid} ({country + ', ' if country else ''}{d:,.0f} {self.settings.units})"
+        what = f"{place} ({country + ', ' if country else ''}{d:,.0f} {self.settings.units})"
         if who:
             what = f"{who}, {what}"
         self.bearing_box.setValue(round(bearing) % 360)
         self.turn_to(bearing, lat, lon, what)
+
+    # ------------------------------------------------------ callsign lookup
+    def _apply_lookup_sources(self):
+        s = self.settings
+        self.callsigns.sources = callsign.Sources(
+            qrz_user=s.qrz_user.strip(), hamqth_user=s.hamqth_user.strip(), use_callook=s.use_callook,
+            call3_file=s.call3_file.strip(), use_cty=s.use_cty)
+        # the username or password may have changed: log in afresh next time
+        self.callsigns.forget_session("qrz")
+        self.callsigns.forget_session("hamqth")
+        if s.use_cty:
+            self.callsigns.refresh_cty()            # quietly, only if missing or a month old
+
+    def _set_call_error(self, on: bool):
+        self.controls.call_field.set_error(on)
+        self.compact.call_field.set_error(on)
+
+    def turn_to_call(self, call: str | None = None, via: str = ""):
+        """The Call box (Enter or Turn), or WSJT-X with no grid: look the callsign up, then
+        turn to its grid square. `via` says who asked, e.g. "via JTDX"."""
+        call = callsign.normalize_call(self.call_box.text() if call is None else call)
+        if not callsign.is_plausible_call(call):
+            self._set_call_error(True)
+            self.statusBar().showMessage(f"'{call}' doesn't look like a callsign", 8000)
+            return
+        src = self.callsigns.sources
+        if not (src.qrz_user or src.hamqth_user or src.use_callook or src.call3_file or src.use_cty):
+            self.statusBar().showMessage("No callsign lookup is set up: see Main ▸ Setup… ▸ Callsign lookup",
+                                         10000)
+            return
+        self._set_call_error(False)
+        self.call_box.setText(call)
+        self._call_via = via
+        self.statusBar().showMessage(f"Looking up {call}…", 15000)
+        self._call_rid = self.callsigns.lookup(call)
+
+    def _on_call_found(self, rid: int, info, notes: str):
+        if rid != self._call_rid:
+            return                                   # an older lookup, since replaced
+        call = self.call_box.text()
+        if info is None:
+            self._set_call_error(True)
+            self.statusBar().showMessage(f"{call}: no grid square or country found"
+                                         + (f" ({notes})" if notes else ""), 15000)
+            return
+        via = f" {self._call_via}" if self._call_via else ""
+        if info.approximate:
+            # only the country is known: aim at its middle, and say so; the Grid box would
+            # only mislead, so it is emptied
+            self.grid_box.clear()
+            name = f", {info.name}" if info.name else ""
+            self._aim_at_point(info.lat, info.lon, f"middle of {info.country}",
+                               f"{info.call}{name} (country only, via {info.source}){via}")
+        else:
+            self._aim_at_grid(info.grid, info.describe() + via)
+
+    def _password_for(self, service: str, user: str) -> str | None:
+        """The password for a lookup service: from the keyring or this session, else ask."""
+        pw = credentials.get_password(service, user)
+        if pw:
+            return pw
+        name = {"qrz": "QRZ.com", "hamqth": "HamQTH"}.get(service, service)
+        text, ok = QInputDialog.getText(self, f"{name} password", f"{name} password for {user}:",
+                                        QLineEdit.EchoMode.Password)
+        if not ok or not text:
+            return None
+        credentials.set_password(service, user, text)
+        return text
+
+    def _on_lookup_login_failed(self, service: str):
+        user = self.settings.qrz_user if service == "qrz" else self.settings.hamqth_user
+        credentials.forget_session(service, user.strip())   # ask again next time
 
     # ------------------------------------------- A: automatic positioning
     def set_auto_follow(self, on: bool):
@@ -895,8 +993,8 @@ class MainWindow(QMainWindow):
         if geo.is_valid_grid(grid):
             self._aim_at_grid(grid, f"{call} via {client}")
         else:
-            self.statusBar().showMessage(f"{client}: {call} selected, but there's no grid square "
-                                         f"for it yet; the antenna stays put", 10000)
+            # no grid in the decode yet: look the callsign up instead
+            self.turn_to_call(call, via=f"(selected in {client})")
 
     def park(self):
         """The P button / Ctrl+P: turn to the parking direction (always the heading itself,
@@ -1023,7 +1121,8 @@ class MainWindow(QMainWindow):
         s.view_state_json = json.dumps({k: v.view_state() for k, v in zip(self.view_keys, self.views)})
         s.long_path = self.long_path
         s.moon_tracking = self.moon_tracking
-        target = {"bearing_box": self.bearing_box.value(), "grid_box": self.grid_box.text()}
+        target = {"bearing_box": self.bearing_box.value(), "grid_box": self.grid_box.text(),
+                  "call_box": self.call_box.text()}
         if self._request is not None:
             target["request"] = list(self._request)
         s.last_target_json = json.dumps(target)
@@ -1055,6 +1154,7 @@ class MainWindow(QMainWindow):
             target = json.loads(s.last_target_json or "{}")
             self.bearing_box.setValue(int(target.get("bearing_box", 0)))
             self.grid_box.setText(str(target.get("grid_box", "")))
+            self.call_box.setText(str(target.get("call_box", "")))
             req = target.get("request")
             if req and len(req) == 4:
                 bearing = float(req[0])

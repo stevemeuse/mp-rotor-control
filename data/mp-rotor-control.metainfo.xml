@@ -20,6 +20,13 @@
   <launchable type="desktop-id">mp-rotor-control.desktop</launchable>
   <categories><category>HamRadio</category></categories>
   <releases>
+    <release version="1.7.7" date="2026-12-16">
+      <description>
+        <ul>
+          <li>Callsign lookup: a new Call box on every map and in the compact view turns the antenna to a station's grid square. Sources, set up in Setup &gt; Callsign lookup and tried in order: QRZ.com (grids need an XML subscription), HamQTH (free account), Callook.info (US, no account), a CALL3.TXT file, and as a last resort the middle of the callsign's country from cty.dat. Passwords are kept in the system keyring (python3-keyring), or asked for once per session. Automatic positioning now looks up stations WSJT-X selects without a grid.</li>
+        </ul>
+      </description>
+    </release>
     <release version="1.7.6" date="2026-12-16">
       <description>
         <ul>

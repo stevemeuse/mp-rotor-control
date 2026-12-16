@@ -31,6 +31,20 @@ def grid_validator(parent) -> QRegularExpressionValidator:
         QRegularExpression(r"^[A-Ra-r]{0,2}([0-9]{0,2}([A-Xa-x]{0,2}([0-9]{0,2})?)?)?$"), parent)
 
 
+def call_box(parent=None) -> QLineEdit:
+    """A callsign entry: letters, digits and "/", shown upper-case."""
+    box = QLineEdit(parent)
+    box.setPlaceholderText("W1AW")
+    box.setMaxLength(14)
+    box.setValidator(QRegularExpressionValidator(QRegularExpression(r"^[A-Za-z0-9/]{0,14}$"), box))
+    box.textEdited.connect(lambda t: box.setText(t.upper()) if t != t.upper() else None)
+    box.setToolTip("Callsign to point at: it is looked up (QRZ.com, HamQTH, Callook.info, CALL3.TXT "
+                   "or its country; see Main ▸ Setup… ▸ Callsign lookup) and the antenna turns to "
+                   "its grid square. Press Enter to turn. Ctrl+F jumps here.")
+    box.setFixedWidth(QFontMetrics(_big_font(box.font())).horizontalAdvance("DL/W1ABC") + 4)
+    return box
+
+
 class FieldBox(QWidget):
     """A preset-style box holding a grey label and an editable bold value."""
 
@@ -140,11 +154,12 @@ class AutoButton(PanelButton):
 
 
 class ControlPanel(QWidget):
-    """Bearing + Turn, Grid + Turn and Stop in one row. The main window moves it onto
+    """Bearing + Turn, Call + Turn, Grid + Turn, Stop, A and P in one row. The main window moves it onto
     whichever map is showing, into the corner chosen in View ▸ Controls position."""
 
     turnBearing = pyqtSignal()
     turnGrid = pyqtSignal()
+    turnCall = pyqtSignal()
     stop = pyqtSignal()
     #: the A button was pressed: automatic positioning on?
     autoToggled = pyqtSignal(bool)
@@ -170,10 +185,17 @@ class ControlPanel(QWidget):
         self.grid_box.textEdited.connect(lambda _t: self.grid_field.set_error(False))
         self.grid_field = FieldBox("Grid", self.grid_box)
 
+        self.call_box = call_box()
+        self.call_box.returnPressed.connect(self.turnCall)
+        self.call_box.textEdited.connect(lambda _t: self.call_field.set_error(False))
+        self.call_field = FieldBox("Call", self.call_box)
+
         turn_b = PanelButton("Turn", "Turn the antenna to this bearing")
         turn_b.clicked.connect(self.turnBearing)
         turn_g = PanelButton("Turn", "Turn the antenna toward the centre of this grid square")
         turn_g.clicked.connect(self.turnGrid)
+        turn_c = PanelButton("Turn", "Look up this callsign and turn the antenna toward it")
+        turn_c.clicked.connect(self.turnCall)
         stop = PanelButton("Stop", "Stop the rotor (Esc)")
         stop.clicked.connect(self.stop)
         self.auto = AutoButton()
@@ -184,7 +206,7 @@ class ControlPanel(QWidget):
 
         h = self.grid_field.height()
         bw = max(turn_b.content_width(), 64)
-        for b in (turn_b, turn_g):
+        for b in (turn_b, turn_g, turn_c):
             b.setFixedSize(bw, h)
         stop.setFixedHeight(h)
         stop.setFixedWidth(bw)
@@ -196,8 +218,8 @@ class ControlPanel(QWidget):
         lay = QGridLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
         lay.setSpacing(4)
-        for col, w in enumerate((self.bearing_field, turn_b, None, self.grid_field, turn_g, None,
-                                     stop, self.auto, park)):
+        for col, w in enumerate((self.bearing_field, turn_b, None, self.call_field, turn_c, None,
+                                 self.grid_field, turn_g, None, stop, self.auto, park)):
             if w is None:
                 lay.setColumnMinimumWidth(col, 6)      # a little air between the groups
             else:

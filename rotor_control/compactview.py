@@ -1,6 +1,7 @@
 """Compact view: a small horizontal window with no map. On the left a compass rose (click
 it to turn) with the Bearing box below; in the middle the eight preset slots; on the right
-the Grid box and the rotor buttons (Long Path, Stop, Park, Auto and the moon buttons)."""
+the Call and Grid boxes and the rotor buttons (Long Path, Stop, Park, Auto and the moon
+buttons)."""
 
 from __future__ import annotations
 
@@ -13,7 +14,7 @@ from PyQt6.QtWidgets import QGridLayout, QHBoxLayout, QLineEdit, QVBoxLayout, QW
 from . import geo
 from .basemap import (BG_COLOR, DIM_TEXT, LONG_PATH_COLOR, MOON_COLOR, OFFLINE, ROTOR_COLOR, TARGET_COLOR,
                       TEXT_COLOR, LongPathButton, MoonTrackButton, PanelButton, PresetButton)
-from .controlpanel import AutoButton, BearingEdit, FieldBox, _big_font, grid_validator
+from .controlpanel import AutoButton, BearingEdit, FieldBox, _big_font, call_box, grid_validator
 from .settings import MAX_PRESETS
 
 #: rows of preset slots; the slots fill the first column top to bottom, then the second
@@ -222,6 +223,7 @@ class CompactView(QWidget):
     hoverBearing = pyqtSignal(float)        # the bearing under the cursor, NaN off the rose
     turnBearing = pyqtSignal()              # Enter in the Bearing box
     turnGrid = pyqtSignal()                 # Enter in the Grid box, or its Turn button
+    turnCall = pyqtSignal()                 # Enter in the Call box, or its Turn button
     presetChosen = pyqtSignal(str, float)   # label, heading
     longPathToggled = pyqtSignal(bool)
     stop = pyqtSignal()
@@ -255,7 +257,13 @@ class CompactView(QWidget):
         self._presets_lay.setSpacing(4)
         self.preset_buttons: list[PresetButton] = []
 
-        # --- right: Grid box and the rotor buttons
+        # --- right: Call and Grid boxes and the rotor buttons
+        self.call_box = call_box()
+        self.call_box.returnPressed.connect(self.turnCall)
+        self.call_box.textEdited.connect(lambda _t: self.call_field.set_error(False))
+        self.call_field = FieldBox("Call", self.call_box)
+        turn_c = PanelButton("Turn", "Look up this callsign and turn the antenna toward it")
+        turn_c.clicked.connect(self.turnCall)
         self.grid_box = QLineEdit()
         self.grid_box.setPlaceholderText("JN18eu")
         self.grid_box.setToolTip("Maidenhead grid square to point at (6 characters, e.g. JN18eu). "
@@ -284,10 +292,10 @@ class CompactView(QWidget):
         self.moon_track.clicked.connect(self.moonTrackToggled)
 
         h = self.grid_field.height()
-        rows = ((self.grid_field, turn_g), (self.long_path, stop), (park, self.auto),
+        rows = ((self.call_field, turn_c), (self.grid_field, turn_g), (self.long_path, stop), (park, self.auto),
                 (self.moon_point, self.moon_track))
-        w = max([self.grid_field.sizeHint().width()]
-                + [b.content_width() for row in rows[1:] for b in row])
+        w = max([self.grid_field.sizeHint().width(), self.call_field.sizeHint().width()]
+                + [b.content_width() for row in rows[2:] for b in row])
         buttons = QGridLayout()
         buttons.setSpacing(4)
         for r, row in enumerate(rows):

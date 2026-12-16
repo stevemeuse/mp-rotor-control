@@ -1,3 +1,16 @@
+mp-rotor-control (1.7.7) unstable; urgency=medium
+
+  * Callsign lookup: a new Call box on every map and in the compact view
+    turns the antenna to a station's grid square. Sources, set up in Setup
+    > Callsign lookup and tried in order: QRZ.com (grids need an XML
+    subscription), HamQTH (free account), Callook.info (US, no account), a
+    CALL3.TXT file, and as a last resort the middle of the callsign's
+    country from cty.dat. Passwords are kept in the system keyring
+    (python3-keyring), or asked for once per session. Automatic
+    positioning now looks up stations WSJT-X selects without a grid.
+
+ -- Steve Meuse (N1JFU) <stevemeuse@users.noreply.github.com>  Wed, 16 Dec 2026 15:00:00 -0500
+
 mp-rotor-control (1.7.6) unstable; urgency=medium
 
   * New compact view (View > Compact, Ctrl+6): a small horizontal window

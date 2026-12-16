@@ -51,6 +51,12 @@ class Settings:
     wsjtx_port: int = 2237
     wsjtx_group: str = ""             # multicast group to join, "" for plain unicast
     heard_fade_min: int = 15          # heard grid squares fade out over this many minutes
+    # --- callsign lookup (passwords are in the system keyring, see credentials.py)
+    qrz_user: str = ""                # QRZ.com XML data: "" = not used
+    hamqth_user: str = ""             # HamQTH.com: "" = not used
+    use_callook: bool = True          # Callook.info for US callsigns (no account)
+    call3_file: str = ""              # a CALL3.TXT to search; "" = not used
+    use_cty: bool = True              # last resort: the middle of the callsign's country
 
     @property
     def preset_slots(self) -> list[tuple[str, float]]:
