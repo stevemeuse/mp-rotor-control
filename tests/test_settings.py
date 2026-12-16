@@ -23,5 +23,15 @@ class PresetTests(unittest.TestCase):
         self.assertEqual(s.presets, [(1, "ok", 90.0), (4, "fine", 10.0)])
 
 
+class AppearanceTests(unittest.TestCase):
+    def test_default_is_the_desktops_own_look(self):
+        self.assertEqual(Settings().appearance, "system")
+
+    def test_every_choice_has_a_menu_bar_style(self):
+        from rotor_control.app import _MENU_BAR_STYLES, APPEARANCES
+        self.assertEqual({k for k, _ in APPEARANCES}, set(_MENU_BAR_STYLES))
+        self.assertEqual(_MENU_BAR_STYLES["system"], "")          # System: Qt's native menu bar
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -234,11 +234,19 @@ as if you had clicked the map. Typing a call and grid into WSJT-X, or pressing i
 
 ## Views
 
-On X11 desktops whose window manager supports it (GNOME, Cinnamon and others based on
-Mutter), the program's windows ask for the **dark variant** of your theme's title bar, to
-match the maps. Other windows keep your normal theme. Elsewhere the title bar is your
-desktop's usual one. The menu bar is always dark like the maps; the menus that drop down
-from it keep your desktop's style.
+**View ▸ Appearance** sets the look of the title bars (main and QRZ.com windows) and the
+menu bar. The maps are dark whatever you choose.
+
+* **System** (the default): just as your desktop draws them.
+* **Dark**: a dark title bar and a menu bar in the maps' colour.
+* **Light**: a light title bar and a light menu bar.
+
+The title bar is drawn by the window manager, so Dark and Light *ask* it for that variant
+of your desktop theme. GNOME, Cinnamon and other desktops based on Mutter honour this on
+X11; other window managers, and Wayland sessions, keep their usual title bar, and only the
+menu bar changes. A dark-only desktop theme may have no light variant, and its title bar
+then stays dark under Light. Other programs' windows are never affected, and the menus
+that drop down from the menu bar keep your desktop's style.
 
 Choose a view from the **View** menu:
 

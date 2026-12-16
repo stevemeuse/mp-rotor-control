@@ -1,3 +1,11 @@
+mp-rotor-control (1.8.9) unstable; urgency=medium
+
+  * View > Appearance: System (the default, the desktop's own look), Dark
+    or Light, for the title bars and the menu bar. Replaces the always-
+    dark title and menu bars of 1.8.7 and 1.8.8.
+
+ -- Steve Meuse (N1JFU) <stevemeuse@users.noreply.github.com>  Thu, 17 Dec 2026 00:00:00 -0500
+
 mp-rotor-control (1.8.8) unstable; urgency=medium
 
   * The menu bar is dark like the maps and the title bar; the drop-down

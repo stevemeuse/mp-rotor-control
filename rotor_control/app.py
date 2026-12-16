@@ -20,7 +20,7 @@ from .mapview import WorldView
 from .basemap import BG_COLOR
 from .compactview import CompactView
 from .qrzwindow import QrzWindow
-from .x11 import request_dark_title_bar
+from .x11 import set_title_bar_variant
 from .controlpanel import BearingEdit, ControlPanel
 from .regions import REGIONS
 from .regionview import RegionView
@@ -31,6 +31,20 @@ ROOT = Path(__file__).resolve().parent.parent
 #: where the Bearing / Grid / Stop row can sit on the map (View ▸ Controls position)
 #: View ▸ Compact: the settings key (the maps use their own keys)
 COMPACT = "compact"
+
+#: View ▸ Appearance: the window's title bars and menu bar (the maps are always dark)
+APPEARANCES = [("system", "&System"), ("dark", "&Dark"), ("light", "&Light")]
+_MENU_BAR_STYLES = {
+    "system": "",
+    "dark": (f"QMenuBar {{ background: {BG_COLOR.name()}; color: #e8eef2; }}"
+             "QMenuBar::item { background: transparent; padding: 4px 10px; }"
+             "QMenuBar::item:selected { background: rgba(48, 62, 76, 230); border-radius: 4px; }"
+             "QMenuBar::item:pressed { background: rgba(255, 159, 28, 160); border-radius: 4px; }"),
+    "light": ("QMenuBar { background: #f3f4f6; color: #1c2228; }"
+              "QMenuBar::item { background: transparent; padding: 4px 10px; }"
+              "QMenuBar::item:selected { background: rgba(0, 0, 0, 22); border-radius: 4px; }"
+              "QMenuBar::item:pressed { background: rgba(255, 159, 28, 160); border-radius: 4px; }"),
+}
 
 CONTROL_POSITIONS = [("top-left", "&Top left"), ("top-right", "Top &right"),
                      ("bottom-left", "&Bottom left"), ("bottom-right", "Bottom ri&ght")]
@@ -210,9 +224,7 @@ class MainWindow(QMainWindow):
         self._apply_wsjtx()
 
         self._restore_session()
-        # dark title bars on X11 (the window manager draws them; see x11.py)
-        request_dark_title_bar(self)
-        request_dark_title_bar(self.qrz_window)
+        self._apply_appearance(self.settings.appearance)
         # the QRZ.com window, if on, waits for the first callsign lookup to open
 
         if not self.settings.grid:
@@ -223,12 +235,6 @@ class MainWindow(QMainWindow):
     # ------------------------------------------------------------- UI build
     def _build_menus(self):
         mb = self.menuBar()
-        # dark like the maps (and the dark title bar above it); the drop-down menus keep the
-        # system style
-        mb.setStyleSheet(f"QMenuBar {{ background: {BG_COLOR.name()}; color: #e8eef2; }}"
-                         "QMenuBar::item { background: transparent; padding: 4px 10px; }"
-                         "QMenuBar::item:selected { background: rgba(48, 62, 76, 230); border-radius: 4px; }"
-                         "QMenuBar::item:pressed { background: rgba(255, 159, 28, 160); border-radius: 4px; }")
 
         main = mb.addMenu("&Main")
         a = main.addAction("&Setup…", self.open_setup)
@@ -288,6 +294,14 @@ class MainWindow(QMainWindow):
             a.triggered.connect(lambda _=False, k=key: self._apply_controls_position(k))
             self.position_group.addAction(a)
             pos_menu.addAction(a)
+        look_menu = view.addMenu("&Appearance (title and menu bars)")
+        self.appearance_group = QActionGroup(self)
+        for key, text in APPEARANCES:
+            a = QAction(text, self, checkable=True)
+            a.setChecked(key == self.settings.appearance)
+            a.triggered.connect(lambda _=False, k=key: self._apply_appearance(k))
+            self.appearance_group.addAction(a)
+            look_menu.addAction(a)
         self.act_clear_heard = view.addAction("&Clear heard grid squares", self.clear_heard)
         view.addSeparator()
         # off in the compact view, which has no map to zoom
@@ -809,6 +823,21 @@ class MainWindow(QMainWindow):
         self.map.overlays_changed()
         if self.settings.controls_position != corner:
             self.settings.controls_position = corner
+            self.settings.save()
+
+    def _apply_appearance(self, mode: str):
+        """View ▸ Appearance. System leaves the title bars and menu bar to the desktop; Dark
+        and Light ask the window manager for that variant of its title bar (X11, Mutter-based
+        window managers; see x11.py) and style the menu bar to match. The drop-down menus
+        always keep the desktop's style."""
+        if mode not in _MENU_BAR_STYLES:
+            mode = "system"
+        variant = None if mode == "system" else mode
+        for w in (self, self.qrz_window):
+            set_title_bar_variant(w, variant)
+        self.menuBar().setStyleSheet(_MENU_BAR_STYLES[mode])
+        if self.settings.appearance != mode:
+            self.settings.appearance = mode
             self.settings.save()
 
     def _apply_greyline(self, on: bool):

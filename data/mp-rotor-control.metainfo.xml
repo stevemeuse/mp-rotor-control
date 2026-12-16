@@ -20,6 +20,13 @@
   <launchable type="desktop-id">mp-rotor-control.desktop</launchable>
   <categories><category>HamRadio</category></categories>
   <releases>
+    <release version="1.8.9" date="2026-12-16">
+      <description>
+        <ul>
+          <li>View &gt; Appearance: System (the default, the desktop's own look), Dark or Light, for the title bars and the menu bar. Replaces the always-dark title and menu bars of 1.8.7 and 1.8.8.</li>
+        </ul>
+      </description>
+    </release>
     <release version="1.8.8" date="2026-12-16">
       <description>
         <ul>
