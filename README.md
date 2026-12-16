@@ -73,6 +73,8 @@ useful on both HF and VHF:
   ("Au"), you beam roughly north toward the oval, not toward the other station. Signals
   have a distinctive buzzy, raspy tone.
 
+![Aurora and grey line layers enabled](images/8.aurora-and-grayline.png)
+
 ### How it works
 
 The data comes from NOAA's Space Weather Prediction Center (SWPC). Their **OVATION**
