@@ -1,3 +1,10 @@
+mp-rotor-control (1.8.8) unstable; urgency=medium
+
+  * The menu bar is dark like the maps and the title bar; the drop-down
+    menus keep the desktop's style.
+
+ -- Steve Meuse (N1JFU) <stevemeuse@users.noreply.github.com>  Wed, 16 Dec 2026 23:30:00 -0500
+
 mp-rotor-control (1.8.7) unstable; urgency=medium
 
   * Dark title bars: on X11 the main and QRZ.com windows ask the window

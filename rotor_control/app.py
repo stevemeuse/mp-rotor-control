@@ -223,6 +223,12 @@ class MainWindow(QMainWindow):
     # ------------------------------------------------------------- UI build
     def _build_menus(self):
         mb = self.menuBar()
+        # dark like the maps (and the dark title bar above it); the drop-down menus keep the
+        # system style
+        mb.setStyleSheet(f"QMenuBar {{ background: {BG_COLOR.name()}; color: #e8eef2; }}"
+                         "QMenuBar::item { background: transparent; padding: 4px 10px; }"
+                         "QMenuBar::item:selected { background: rgba(48, 62, 76, 230); border-radius: 4px; }"
+                         "QMenuBar::item:pressed { background: rgba(255, 159, 28, 160); border-radius: 4px; }")
 
         main = mb.addMenu("&Main")
         a = main.addAction("&Setup…", self.open_setup)
