@@ -1,3 +1,25 @@
+mp-rotor-control (1.8.0) unstable; urgency=medium
+
+  * Release 1.8.0, bringing together 1.7.5 to 1.7.9:
+  * Compact view (View > Compact, Ctrl+6): a small horizontal window with
+    a click-to-turn compass, the Bearing box, all eight preset slots, and
+    the Call, Grid and rotor buttons. The window shrinks to fit and
+    returns to its map size when you switch back.
+  * Callsign lookup: a Call box on every map and in the compact view turns
+    the antenna to a station's grid square, from QRZ.com (grids need an
+    XML subscription), HamQTH, Callook.info (US), a CALL3.TXT file, or the
+    middle of its country from cty.dat. Passwords are kept in the system
+    keyring (python3-keyring), or asked for once per session.
+  * View > QRZ.com details window: the operator's photo, name, address,
+    links, bearing and distance, zones, licence and QSL details for each
+    station looked up.
+  * Automatic positioning looks up each station selected in WSJT-X or JTDX
+    first, then turns once: the lookup's grid if it lies inside WSJT-X's
+    square, otherwise WSJT-X's.
+  * Fixed preset buttons disappearing after Setup > OK.
+
+ -- Steve Meuse (N1JFU) <stevemeuse@users.noreply.github.com>  Wed, 16 Dec 2026 19:00:00 -0500
+
 mp-rotor-control (1.7.9) unstable; urgency=medium
 
   * Automatic positioning: each station selected in WSJT-X or JTDX is now

@@ -1,5 +1,5 @@
 Name:           mp-rotor-control
-Version:        1.7.9
+Version:        1.8.0
 Release:        1%{?dist}
 Summary:        Antenna rotor control on a great-circle world map
 License:        GPL-3.0-or-later AND LicenseRef-Public-Domain
@@ -54,6 +54,14 @@ make install DESTDIR=%{buildroot} PREFIX=%{_prefix} PYTHON=%{__python3}
 %{_mandir}/man1/%{name}.1*
 
 %changelog
+* Wed Dec 16 2026 Steve Meuse (N1JFU) <stevemeuse@users.noreply.github.com> - 1.8.0-1
+- Release 1.8.0, bringing together 1.7.5 to 1.7.9:
+- Compact view (View > Compact, Ctrl+6): a small horizontal window with a click-to-turn compass, the Bearing box, all eight preset slots, and the Call, Grid and rotor buttons. The window shrinks to fit and returns to its map size when you switch back.
+- Callsign lookup: a Call box on every map and in the compact view turns the antenna to a station's grid square, from QRZ.com (grids need an XML subscription), HamQTH, Callook.info (US), a CALL3.TXT file, or the middle of its country from cty.dat. Passwords are kept in the system keyring (python3-keyring), or asked for once per session.
+- View > QRZ.com details window: the operator's photo, name, address, links, bearing and distance, zones, licence and QSL details for each station looked up.
+- Automatic positioning looks up each station selected in WSJT-X or JTDX first, then turns once: the lookup's grid if it lies inside WSJT-X's square, otherwise WSJT-X's.
+- Fixed preset buttons disappearing after Setup > OK.
+
 * Wed Dec 16 2026 Steve Meuse (N1JFU) <stevemeuse@users.noreply.github.com> - 1.7.9-1
 - Automatic positioning: each station selected in WSJT-X or JTDX is now looked up first (filling the QRZ.com window), and the antenna turns once, when the answer is in: the lookup's grid if it lies inside WSJT-X's square, otherwise WSJT-X's. Previously the call and the grid that WSJT-X sends a moment apart could turn the antenna twice, and a QRZ password prompt could pop up, perhaps behind WSJT-X, and hold everything up. Lookups started by WSJT-X now never ask for a password.
 

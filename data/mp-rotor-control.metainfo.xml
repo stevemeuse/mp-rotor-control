@@ -20,6 +20,18 @@
   <launchable type="desktop-id">mp-rotor-control.desktop</launchable>
   <categories><category>HamRadio</category></categories>
   <releases>
+    <release version="1.8.0" date="2026-12-16">
+      <description>
+        <p>Release 1.8.0, bringing together 1.7.5 to 1.7.9:</p>
+        <ul>
+          <li>Compact view (View > Compact, Ctrl+6): a small horizontal window with a click-to-turn compass, the Bearing box, all eight preset slots, and the Call, Grid and rotor buttons. The window shrinks to fit and returns to its map size when you switch back.</li>
+          <li>Callsign lookup: a Call box on every map and in the compact view turns the antenna to a station's grid square, from QRZ.com (grids need an XML subscription), HamQTH, Callook.info (US), a CALL3.TXT file, or the middle of its country from cty.dat. Passwords are kept in the system keyring (python3-keyring), or asked for once per session.</li>
+          <li>View > QRZ.com details window: the operator's photo, name, address, links, bearing and distance, zones, licence and QSL details for each station looked up.</li>
+          <li>Automatic positioning looks up each station selected in WSJT-X or JTDX first, then turns once: the lookup's grid if it lies inside WSJT-X's square, otherwise WSJT-X's.</li>
+          <li>Fixed preset buttons disappearing after Setup > OK.</li>
+        </ul>
+      </description>
+    </release>
     <release version="1.7.9" date="2026-12-16">
       <description>
         <ul>
