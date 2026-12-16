@@ -25,6 +25,10 @@ packaging and release. This file only adds what is specific to this repo.
 
 ## Specific to this app
 
+- `serialports.py`, `docs/MP-STYLE.md` and `tests/test_vendored.py` are vendored from
+  `../mp-common`: never edit them here. Change mp-common, then `make sync-common`
+  (`make check-common` shows whether a sync is due). `theme.py`, `style.py` and
+  `settings_base.py` come in with the theme/colour migration (Known gaps 1 and 2).
 - Settings were stored under `rotor-control` before the rename; `Settings.migrate_legacy()`
   copies them once. Keep it.
 - `rotctld` / `libhamlib-utils` is a hard dependency (serial mode needs it).

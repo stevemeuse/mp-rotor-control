@@ -5,10 +5,11 @@ VERSION  := $(shell sed -n 's/^__version__ = "\(.*\)"/\1/p' rotor_control/__init
 PREFIX   ?= /usr/local
 DESTDIR  ?=
 PYTHON   ?= /usr/bin/python3
+COMMON   ?= ../mp-common
 APPDIR    = $(PREFIX)/share/$(NAME)
 DISTFILES = Makefile README.md LICENSE $(NAME) $(NAME).spec rotor_control tests maps docs data debian
 
-.PHONY: all install uninstall test dist deb rpm clean
+.PHONY: all install uninstall test dist deb rpm clean sync-common check-common
 
 all:
 	@:
@@ -38,6 +39,13 @@ uninstall:
 
 test:
 	QT_QPA_PLATFORM=offscreen $(PYTHON) -m unittest discover -s tests -t . -v
+
+# Shared files from mp-common (checked out next to this repo); see docs/MP-STYLE.md section 9.
+sync-common:
+	$(PYTHON) $(COMMON)/sync.py . rotor_control
+
+check-common:
+	$(PYTHON) $(COMMON)/sync.py --check . rotor_control
 
 # Everything built here (tarball, .deb, .rpm) lands in ./dist, never in the parent directory.
 DISTDIR  := $(CURDIR)/dist
