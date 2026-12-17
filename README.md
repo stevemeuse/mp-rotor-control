@@ -257,7 +257,7 @@ License: GPL-3.0-or-later (required by PyQt6). Map data: public domain (see `map
 | `rotor_control/regionview.py` | Regional views with Maidenhead grid and great-circle paths |
 | `rotor_control/compactview.py` | Compact view: compass rose, preset grid and buttons, no map |
 | `rotor_control/callsign.py` | Callsign lookup: QRZ.com, HamQTH, Callook.info, CALL3.TXT, cty.dat |
-| `rotor_control/credentials.py` | Lookup passwords in the system keyring (or for the session) |
+| `rotor_control/credentials.py` | Lookup passwords in the system keyring (or for the session); vendored from mp-common |
 | `rotor_control/qrzwindow.py` | QRZ.com details window (photo and every field) |
 | `rotor_control/theme.py` | View ▸ Theme: System / Light / Dark, title bars *(from mp-common)* |
 | `rotor_control/style.py` | The MP series palette and panel widgets *(from mp-common)* |

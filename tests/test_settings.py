@@ -64,5 +64,14 @@ class ThemeSettingTests(unittest.TestCase):
         self.assertTrue(Settings.qsettings().fileName().startswith(os.environ["XDG_CONFIG_HOME"]))
 
 
+
+class PasswordTests(unittest.TestCase):
+    def test_keyring_entries_keep_their_names(self):
+        """Saved QRZ.com / HamQTH passwords stay where earlier versions put them."""
+        from rotor_control import credentials
+        from rotor_control.settings import PASSWORDS
+        self.assertEqual(PASSWORDS.keyring_service("qrz"), "mp-rotor-control/qrz")
+        self.assertIsNone(credentials.keyring)                 # tests never touch the real one
+
 if __name__ == "__main__":
     unittest.main()

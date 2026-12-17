@@ -23,14 +23,15 @@ packaging and release. This file only adds what is specific to this repo.
 - `geo.py`, `regions.py`, `maps.py`: great-circle maths, region definitions, map files
 - `aurora.py`, `tropo.py`, `grib.py`: NOAA overlays (downloaded with QNetworkAccessManager)
 - `wsjtx.py`: WSJT-X / JTDX / MSHV UDP listener
-- `callsign.py`, `qrzwindow.py`, `credentials.py`: callsign lookup; passwords in the keyring
+- `callsign.py`, `qrzwindow.py`: callsign lookup; passwords in the keyring through
+  `settings.PASSWORDS` (a `Credentials` from the vendored `credentials.py`)
 - `maps/`: shipped base maps and overlays; `docs/USER_GUIDE.md`: Help ▸ User guide
 
 ## Specific to this app
 
 - `theme.py`, `style.py`, `settings_base.py`, `serialports.py`, `hamlib_client.py`,
-  `helpmenu.py`, `ruff.toml`, `docs/MP-STYLE.md` and `tests/test_vendored.py` are vendored
-  from `../mp-common`: never edit them here. Change mp-common, then `make sync-common`
+  `helpmenu.py`, `credentials.py`, `ruff.toml`, `docs/MP-STYLE.md` and
+  `tests/test_vendored.py` are vendored from `../mp-common`: never edit them here. Change mp-common, then `make sync-common`
   (`make check-common` shows whether a sync is due).
 - The map colour names in `basemap.py` (`ROTOR_COLOR`, `TARGET_COLOR`, ...) are aliases for
   the shared palette in `style.py`; map-only colours (sun, moon, grey line, heard squares)

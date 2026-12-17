@@ -1,4 +1,4 @@
-<!-- Vendored from mp-common 0.2.0 (sha256 286be6afe9e341af): edit it there, then run `make sync-common`. -->
+<!-- Vendored from mp-common 0.3.0 (sha256 afc3db8c68edbb3b): edit it there, then run `make sync-common`. -->
 # MP series style guide
 
 The house style for the MP ("Meat Proxy") amateur-radio programs by Steve Meuse, N1JFU:
@@ -263,7 +263,9 @@ Connect automatically at start-up; never block the GUI while connecting.
 - Session state (geometry, last target, recording) goes after a
   `# --- session state` comment.
 - Renaming a setting needs a migration in `load()`, never a silent reset.
-- Passwords go in the system keyring (python3-keyring), never in QSettings.
+- Passwords go in the system keyring (python3-keyring), never in QSettings: one
+  `Credentials("mp-noun-noun")` (vendored `credentials.py`) per app, entries under
+  `<app>/<service>`. Tests set `credentials.keyring = None`.
 
 ### I/O and threads
 
@@ -329,6 +331,7 @@ the apps) holds the canonical copy; `make sync-common` copies them in, each with
 | `settings_base.py` | `SettingsBase`: the dataclass `load()` / `save()` loop (`APP = "mp-noun-noun"`) |
 | `hamlib_client.py` | `HamlibClient`: connect / reconnect, command queue, RPRT framing, timeouts |
 | `helpmenu.py` | `show_user_guide()` and `show_about()` for the Help menu |
+| `credentials.py` | `Credentials`: passwords in the system keyring, or for the session without one |
 
 `ruff.toml` (the lint rules) is vendored the same way, at the top of each repo.
 
