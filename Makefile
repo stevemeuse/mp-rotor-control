@@ -9,7 +9,7 @@ COMMON   ?= ../mp-common
 APPDIR    = $(PREFIX)/share/$(NAME)
 DISTFILES = Makefile README.md LICENSE $(NAME) $(NAME).spec rotor_control tests maps docs data debian
 
-.PHONY: all run install uninstall test dist deb rpm clean lint bump sync-common check-common
+.PHONY: all run install uninstall test dist deb rpm clean lint bump screenshots sync-common check-common
 
 all:
 	@:
@@ -56,6 +56,10 @@ bump:
 
 lint:
 	ruff check .
+
+# README images, Dark theme, rendered offscreen against fake or dummy hardware
+screenshots:
+	$(PYTHON) tools/screenshots.py
 
 # Everything built here (tarball, .deb, .rpm) lands in ./dist, never in the parent directory.
 DISTDIR  := $(CURDIR)/dist

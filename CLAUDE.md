@@ -9,6 +9,8 @@ packaging and release. This file only adds what is specific to this repo.
 - Run from source: `./mp-rotor-control` (or `python3 -m rotor_control`)
 - Tests: `make test` (offscreen Qt, unittest)
 - Packages: `make deb`, `make rpm` (output in `dist/`)
+- README images: `make screenshots` (`tools/screenshots.py`: Dark theme, offscreen, fake or
+  dummy hardware; re-run after a visible UI change)
 
 ## Layout
 

@@ -24,12 +24,12 @@ Regional Map with gridsquares
 
 It supports zoom mode, so you can get in close:
 
-![Zoom mode](images/4.zoom-mopde.png)
+![Zoom mode](images/4.zoom-mode.png)
 
 It also has user configurable preset buttons:
 
 ![Presets](images/5.Presets.png)
-![Preset setup](images/6.Preset-seteup.png)
+![Preset setup](images/6.Preset-setup.png)
 
 It can also highlight the map based on WSJT/JTDX UDP broadcast packets:
 
