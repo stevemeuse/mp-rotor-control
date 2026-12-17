@@ -26,7 +26,9 @@ class QrzWindowTests(unittest.TestCase):
         self.assertEqual(w.name.text(), "FRED L LLOYD")
         self.assertIn("PHOENIX, AZ", w.address.text())
         self.assertTrue({"GRID", "BEARING", "DISTANCE", "CQ ZONE", "QSL"} <= self.cards(w))
-        self.assertEqual(w.photo.text(), "No photo")
+        self.assertEqual(w.photo.text(), "")                # the default silhouette instead
+        self.assertFalse(w.photo.pixmap().isNull())
+        self.assertEqual(w.photo.toolTip(), "No photo on QRZ.com")
 
     def test_next_record_replaces_the_last(self):
         w = QrzWindow()

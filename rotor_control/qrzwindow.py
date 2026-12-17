@@ -6,8 +6,8 @@ from __future__ import annotations
 import html
 import math
 
-from PyQt6.QtCore import Qt, QUrl, pyqtSignal
-from PyQt6.QtGui import QFont, QImage, QPixmap
+from PyQt6.QtCore import QRectF, Qt, QUrl, pyqtSignal
+from PyQt6.QtGui import QColor, QFont, QImage, QPainter, QPainterPath, QPixmap
 from PyQt6.QtNetwork import QNetworkAccessManager, QNetworkReply, QNetworkRequest
 from PyQt6.QtWidgets import QFrame, QGridLayout, QHBoxLayout, QLabel, QScrollArea, QVBoxLayout, QWidget
 
@@ -127,6 +127,7 @@ class QrzWindow(QWidget):
         self._image_url = ""
         self.photo.setPixmap(QPixmap())
         self.photo.setText("")
+        self.photo.setToolTip("")
 
     def show_message(self, text: str, call: str = ""):
         self._clear()
@@ -206,7 +207,7 @@ class QrzWindow(QWidget):
             req.setTransferTimeout(TIMEOUT_MS)
             self._net.get(req)
         else:
-            self.photo.setText("No photo")
+            self._show_default_photo("No photo on QRZ.com")
 
     # ------------------------------------------------------------- photo
     def _image_done(self, reply: QNetworkReply):
@@ -216,15 +217,48 @@ class QrzWindow(QWidget):
         img = QImage()
         failed = reply.error() != QNetworkReply.NetworkError.NoError
         if failed or not img.loadFromData(bytes(reply.readAll())):
-            self.photo.setText("Photo unavailable")
+            self._show_default_photo("Photo unavailable")
             return
         pm = QPixmap.fromImage(img).scaled(PHOTO_SIZE - 8, PHOTO_SIZE - 8, Qt.AspectRatioMode.KeepAspectRatio,
                                            Qt.TransformationMode.SmoothTransformation)
         self.photo.setPixmap(pm)
 
+    def _show_default_photo(self, why: str):
+        self.photo.setText("")
+        self.photo.setPixmap(default_photo(PHOTO_SIZE - 8, self.devicePixelRatioF()))
+        self.photo.setToolTip(why)
+
     def closeEvent(self, e):
         self.closed.emit()
         super().closeEvent(e)
+
+
+def default_photo(size: int, dpr: float = 1.0) -> QPixmap:
+    """A muted, generic head-and-shoulders silhouette for a callsign with no photo."""
+    pm = QPixmap(round(size * dpr), round(size * dpr))
+    pm.setDevicePixelRatio(dpr)
+    pm.fill(Qt.GlobalColor.transparent)
+    p = QPainter(pm)
+    p.setRenderHint(QPainter.RenderHint.Antialiasing)
+    p.setPen(Qt.PenStyle.NoPen)
+    d = size * 0.86                                     # the disc behind the figure
+    disc = QRectF((size - d) / 2, (size - d) / 2, d, d)
+    clip = QPainterPath()
+    clip.addEllipse(disc)
+    p.setClipPath(clip)
+    back, figure = QColor(DIM_TEXT), QColor(DIM_TEXT)
+    back.setAlpha(22)
+    figure.setAlpha(60)
+    p.fillRect(disc, back)
+    p.setBrush(figure)
+    cx, r = size / 2, d * 0.19                          # head
+    head_cy = disc.top() + d * 0.38
+    p.drawEllipse(QRectF(cx - r, head_cy - r, 2 * r, 2 * r))
+    w = d * 0.72                                        # shoulders, cut off by the disc
+    top = head_cy + r + d * 0.05
+    p.drawRoundedRect(QRectF(cx - w / 2, top, w, d), w * 0.45, w * 0.45)
+    p.end()
+    return pm
 
 
 def _num(s) -> float | None:

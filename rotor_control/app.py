@@ -175,6 +175,8 @@ class MainWindow(QMainWindow):
         #: and the lookup's answer once it's in (None until then)
         self._dx: dict | None = None
         self._call_via = ""             # who asked for it, e.g. "via WSJT-X"
+        self._call_turn = True          # the lookup turns the antenna (not a lookup-only one)
+        self._dx_looked_up = ""         # the WSJT-X selection last looked up with A off
         self._apply_lookup_sources()
 
         self._build_menus()
@@ -1002,9 +1004,11 @@ class MainWindow(QMainWindow):
         src = self.callsigns.sources
         return bool(src.qrz_user or src.hamqth_user or src.use_callook or src.call3_file or src.use_cty)
 
-    def turn_to_call(self, call: str | None = None, via: str = "", interactive: bool = True) -> bool:
+    def turn_to_call(self, call: str | None = None, via: str = "", interactive: bool = True,
+                     turn: bool = True) -> bool:
         """The Call box (Enter or Turn), or a WSJT-X selection: look the callsign up, then
-        turn to its grid square. `via` says who asked, e.g. "(selected in JTDX)". Returns
+        turn to its grid square (unless `turn` is off: a WSJT-X selection with A off only
+        fills the QRZ.com window). `via` says who asked, e.g. "(selected in JTDX)". Returns
         whether a lookup started."""
         call = callsign.normalize_call(self.call_box.text() if call is None else call)
         if not callsign.is_plausible_call(call):
@@ -1018,6 +1022,9 @@ class MainWindow(QMainWindow):
         self._set_call_error(False)
         self.call_box.setText(call)
         self._call_via = via
+        self._call_turn = turn
+        if turn:
+            self._dx_looked_up = ""
         self._qrz_seen = False
         if self._qrz_window_on():
             self.qrz_window.show_lookup(call)
@@ -1040,6 +1047,11 @@ class MainWindow(QMainWindow):
             self._aim_dx()
             return
         call = self.call_box.text()
+        if not self._call_turn:
+            found = info.describe() if info is not None else f"{call}: not found"
+            self.statusBar().showMessage(f"{found} {self._call_via}; automatic positioning is off, "
+                                         "so the antenna stays put", 10000)
+            return
         if info is None:
             self._set_call_error(True)
             self.statusBar().showMessage(f"{call}: no grid square or country found"
@@ -1153,9 +1165,12 @@ class MainWindow(QMainWindow):
         The callsign is looked up first (filling the QRZ.com window), and the antenna turns
         when the answer is in. WSJT-X often sends the call on its own and the grid a moment
         later: a grid arriving for the call being looked up is only noted."""
-        if not self.controls.auto.isChecked() or not call:
+        if not call:
             return
         call = callsign.normalize_call(call)
+        if not self.controls.auto.isChecked():
+            self._lookup_dx_only(client, call)
+            return
         grid = geo.normalize_grid(grid) if geo.is_valid_grid(grid) else ""
         dx = self._dx
         if dx is not None and dx["call"] == call and dx["rid"] == self._call_rid:
@@ -1178,6 +1193,18 @@ class MainWindow(QMainWindow):
             self._dx["rid"] = self._call_rid
         else:
             self._dx = None
+
+    def _lookup_dx_only(self, client: str, call: str):
+        """A WSJT-X / JTDX selection with A off: the antenna stays put, but the callsign is
+        still looked up for the QRZ.com window, if that is on. A grid arriving later for
+        the same call changes nothing here."""
+        if not (self._qrz_window_on() and callsign.is_plausible_call(call)):
+            return
+        if call == self._dx_looked_up:
+            return
+        self._dx = None
+        if self.turn_to_call(call, via=f"(selected in {client})", interactive=False, turn=False):
+            self._dx_looked_up = call
 
     def _aim_dx(self):
         """Turn to the station selected in WSJT-X, now that the lookup has answered. The

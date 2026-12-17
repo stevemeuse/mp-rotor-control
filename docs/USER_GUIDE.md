@@ -223,6 +223,8 @@ as if you had clicked the map. Typing a call and grid into WSJT-X, or pressing i
     points at the middle of the station's country.
   WSJT-X often sends the call first and the grid a moment later; the antenna still turns
   only once.
+* With A **off** and the QRZ.com window on, a station selected in WSJT-X or JTDX is still
+  looked up, so the QRZ.com window shows it, but the antenna stays put.
 * Lookups started by WSJT-X never ask for a password. A service whose password isn't saved
   is skipped, and the status bar and QRZ.com window say so. Look up any call in the
   **Call** box once to enter it for the session, or install `python3-keyring` to keep it.
