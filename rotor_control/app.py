@@ -22,7 +22,7 @@ from .qrzwindow import QrzWindow
 from .controlpanel import BearingEdit, ControlPanel
 from .regions import REGIONS
 from .regionview import RegionView
-from .settings import Settings
+from .settings import PASSWORDS, Settings
 from .style import BAD_COLOR, BG_COLOR, GOOD_COLOR, TEXT_COLOR
 from .theme import THEMES, ThemeManager
 from .setup_dialog import SetupDialog
@@ -1122,7 +1122,7 @@ class MainWindow(QMainWindow):
     def _password_for(self, service: str, user: str, interactive: bool = True) -> str | None:
         """The password for a lookup service: from the keyring or this session, else ask
         (only for lookups the user started: never in the middle of a WSJT-X selection)."""
-        pw = credentials.get_password(service, user)
+        pw = PASSWORDS.get_password(service, user)
         if pw or not interactive:
             return pw
         name = {"qrz": "QRZ.com", "hamqth": "HamQTH"}.get(service, service)
@@ -1130,12 +1130,12 @@ class MainWindow(QMainWindow):
                                         QLineEdit.EchoMode.Password)
         if not ok or not text:
             return None
-        credentials.set_password(service, user, text)
+        PASSWORDS.set_password(service, user, text)
         return text
 
     def _on_lookup_login_failed(self, service: str):
         user = self.settings.qrz_user if service == "qrz" else self.settings.hamqth_user
-        credentials.forget_session(service, user.strip())   # ask again next time
+        PASSWORDS.forget_session(service, user.strip())   # ask again next time
 
     # ------------------------------------------- A: automatic positioning
     def set_auto_follow(self, on: bool):

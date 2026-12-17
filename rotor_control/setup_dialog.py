@@ -14,7 +14,7 @@ from PyQt6.QtWidgets import (QButtonGroup, QCheckBox, QComboBox, QCompleter, QDi
 
 from . import callsign, credentials, geo, hamlib, wsjtx
 from .serialports import list_serial_ports, user_can_access
-from .settings import BAUD_RATES, MAX_PRESETS, PRESET_LABEL_MAX, Settings
+from .settings import BAUD_RATES, MAX_PRESETS, PASSWORDS, PRESET_LABEL_MAX, Settings
 from .theme import THEMES
 
 
@@ -269,7 +269,7 @@ class SetupDialog(QDialog):
             user.setPlaceholderText("leave empty not to use " + title)
             pw = QLineEdit()
             pw.setEchoMode(QLineEdit.EchoMode.Password)
-            pw.setPlaceholderText("saved — type to change" if credentials.get_password(service, user.text())
+            pw.setPlaceholderText("saved — type to change" if PASSWORDS.get_password(service, user.text())
                                   else "asked for at the first lookup if left empty")
             f.addRow("Username:", user)
             f.addRow("Password:", pw)
@@ -501,7 +501,7 @@ class SetupDialog(QDialog):
         for service, (user, pw) in self.lookup_accounts.items():
             setattr(s, f"{service}_user", user.text().strip())
             if user.text().strip() and pw.text():
-                credentials.set_password(service, user.text().strip(), pw.text())
+                PASSWORDS.set_password(service, user.text().strip(), pw.text())
         s.use_callook = self.use_callook.isChecked()
         s.call3_file = self.call3_file.text().strip()
         s.use_cty = self.use_cty.isChecked()
