@@ -20,6 +20,15 @@
   <launchable type="desktop-id">mp-rotor-control.desktop</launchable>
   <categories><category>HamRadio</category></categories>
   <releases>
+    <release version="1.11.0" date="2026-12-18">
+      <description>
+        <ul>
+          <li>QRZ.com window: a station with no photo, or a photo that fails to load, shows a muted silhouette, with the reason in its tooltip.</li>
+          <li>A WSJT-X or JTDX selection is now looked up in the QRZ.com window even with automatic positioning off; the antenna stays put.</li>
+          <li>The window title no longer repeats the app name.</li>
+        </ul>
+      </description>
+    </release>
     <release version="1.10.0" date="2026-12-16">
       <description>
         <ul>
