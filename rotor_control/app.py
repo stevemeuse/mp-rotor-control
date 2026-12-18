@@ -1428,12 +1428,18 @@ class MainWindow(QMainWindow):
         super().closeEvent(e)
 
 
-def main() -> int:
-    app = QApplication(sys.argv)
+def set_identity(app: QApplication) -> None:
+    """Names for QSettings, the desktop file and the window icon. No display name: Qt
+    adds it to the end of every window title that doesn't already end with it, which
+    doubled "{APP_NAME} — <context>" (see MP-STYLE, Naming)."""
     app.setOrganizationName("mp-rotor-control")
     app.setApplicationName("mp-rotor-control")
-    app.setApplicationDisplayName(APP_NAME)
     app.setDesktopFileName("mp-rotor-control")
+
+
+def main() -> int:
+    app = QApplication(sys.argv)
+    set_identity(app)
     icon = QIcon.fromTheme("mp-rotor-control")
     if icon.isNull():                    # running from the source tree, not installed
         icon = QIcon(str(ROOT / "data" / "mp-rotor-control.svg"))
