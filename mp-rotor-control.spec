@@ -1,5 +1,5 @@
 Name:           mp-rotor-control
-Version:        1.12.0
+Version:        1.12.1
 Release:        1%{?dist}
 Summary:        Antenna rotor control on a great-circle world map
 License:        GPL-3.0-or-later AND LicenseRef-Public-Domain
@@ -54,6 +54,9 @@ make install DESTDIR=%{buildroot} PREFIX=%{_prefix} PYTHON=%{__python3}
 %{_mandir}/man1/%{name}.1*
 
 %changelog
+* Fri Dec 18 2026 Steve Meuse (N1JFU) <stevemeuse@users.noreply.github.com> - 1.12.1-1
+- Windows and macOS: fixed a crash that could happen when the theme changed or a window closed.
+
 * Fri Dec 18 2026 Steve Meuse (N1JFU) <stevemeuse@users.noreply.github.com> - 1.12.0-1
 - New trial downloads for Windows (zip) and Apple Silicon Macs (.dmg); the README explains how to install them. Network mode works as is; serial mode needs Hamlib's rotctld on the PATH.
 
