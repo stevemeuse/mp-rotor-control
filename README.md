@@ -215,12 +215,13 @@ the system keyring. Without it, the program asks for them once per session.
 ## Windows and macOS (trial)
 
 **Windows (trial):** the [Releases](https://github.com/stevemeuse/mp-rotor-control/releases) page has
-`mp-rotor-control-<version>-windows.zip` when the Windows build passed. Unzip it anywhere and run
+`mp-rotor-control-<version>-windows.zip` once the Windows
+build has passed. Unzip it anywhere and run
 `mp-rotor-control.exe`. It isn't signed, so at the SmartScreen warning choose *More info*, then
 *Run anyway*.
 
 **macOS, Apple Silicon (trial):** the same page has `mp-rotor-control-<version>-macos-arm64.dmg`
-when the Mac build passed, for M-series Macs (not Intel). MP Rotor Control isn't signed or
+once the Mac build has passed, for M-series Macs (not Intel). MP Rotor Control isn't signed or
 notarized by Apple, so macOS blocks the first start, and since macOS 15 Control-click ▸
 Open no longer gets past that:
 
