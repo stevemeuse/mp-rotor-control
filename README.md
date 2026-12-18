@@ -212,6 +212,32 @@ system, is the classic set-up for a tropo opening.
 Optional: `python3-keyring` (`python-keyring` on Arch) keeps the QRZ.com and HamQTH passwords in
 the system keyring. Without it, the program asks for them once per session.
 
+## Windows and macOS (trial)
+
+**Windows (trial):** the [Releases](https://github.com/stevemeuse/mp-rotor-control/releases) page has
+`mp-rotor-control-<version>-windows.zip` when the Windows build passed. Unzip it anywhere and run
+`mp-rotor-control.exe`. It isn't signed, so at the SmartScreen warning choose *More info*, then
+*Run anyway*.
+
+**macOS, Apple Silicon (trial):** the same page has `mp-rotor-control-<version>-macos-arm64.dmg`
+when the Mac build passed, for M-series Macs (not Intel). MP Rotor Control isn't signed or
+notarized by Apple, so macOS blocks the first start, and since macOS 15 Control-click ▸
+Open no longer gets past that:
+
+1. Open the `.dmg` and drag **MP Rotor Control** into **Applications**.
+2. Open MP Rotor Control. macOS says it couldn't verify the app is free of malware: click
+   **Done** (not *Move to Trash*).
+3. Open **System Settings ▸ Privacy & Security**, scroll down to **Security**, and click
+   **Open Anyway** beside the line about MP Rotor Control. The button is only there for about an
+   hour after the blocked start; if it's missing, try opening MP Rotor Control again first.
+4. Confirm with your password or Touch ID, then click **Open**.
+
+After that it opens normally, until the next version: each update needs steps 2–4 again.
+Network mode works with a `rotctld` anywhere on the network. Serial mode starts Hamlib's
+`rotctld` itself, so it needs Hamlib installed with `rotctld` on the PATH (Hamlib for
+Windows, or `brew install hamlib` on a Mac). The QRZ.com and HamQTH passwords go in the
+Windows Credential Manager or the macOS Keychain.
+
 ## Run from the source tree
 
 ```sh
