@@ -1,3 +1,4 @@
+import sys
 import unittest
 
 import tests  # noqa: F401  (offscreen Qt, throwaway config folder)
@@ -59,6 +60,9 @@ class ThemeSettingTests(unittest.TestCase):
         s = Settings.load()
         self.assertEqual((s.theme, s.always_on_top, s.grid), ("dark", True, "FN42la"))
 
+    # On Windows and macOS QSettings uses the registry or a plist and ignores XDG_CONFIG_HOME;
+    # the tests run there only on CI's throwaway machines.
+    @unittest.skipUnless(sys.platform.startswith("linux"), "QSettings ignores XDG_CONFIG_HOME here")
     def test_settings_are_in_the_throwaway_folder(self):
         import os
         self.assertTrue(Settings.qsettings().fileName().startswith(os.environ["XDG_CONFIG_HOME"]))

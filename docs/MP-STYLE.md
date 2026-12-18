@@ -1,4 +1,4 @@
-<!-- Vendored from mp-common 0.3.1 (sha256 4c8e8eab4f15608d): edit it there, then run `make sync-common`. -->
+<!-- Vendored from mp-common 0.3.4 (sha256 a0b9830ee6c15471): edit it there, then run `make sync-common`. -->
 # MP series style guide
 
 The house style for the MP ("Meat Proxy") amateur-radio programs by Steve Meuse, N1JFU:
@@ -22,7 +22,8 @@ pattern into new code just because the file around it still uses it.
   where really needed), Hamlib's command-line tools (`rigctld`, `rotctld`, ...),
   python3-keyring as a *Recommends*. Anything else needs a reason in the README.
 - No build step, no compiled code, no `pip install`. The app runs straight from the
-  source tree and installs with `make install`.
+  source tree and installs with `make install`. (The trial Windows and macOS bundles are
+  the one exception, and only in CI: see [Windows and macOS](#windows-and-macos-trial-bundles).)
 - Linux desktop first: X11 and Wayland, GNOME / Cinnamon / KDE / XFCE. Raspberry Pi OS
   counts as a target, so don't be wasteful with CPU.
 
@@ -379,6 +380,39 @@ the apps) holds the canonical copy; `make sync-common` copies them in, each with
 - Versions: `0.0.x` while experimental, `0.x` once used for real, `1.x` when it's
   feature-complete for its original purpose. A new user-visible feature bumps minor
   (or patch below 1.0); fixes bump patch.
+
+### Windows and macOS (trial bundles)
+
+Every app also builds, in CI only, a Windows zip and an Apple Silicon `.dmg` with
+PyInstaller. Linux stays the platform the apps are made for; these are trials.
+
+- `packaging/bundle/`: `mp-noun-noun.py` (the entry point, `import noun_noun.__main__`),
+  `make_icon.py` (the SVG icon to `.ico` or a `.png` for `.icns`) and a README.
+- `.github/workflows/bundles.yml` (a reusable workflow) has one `windows` and one
+  `macos` job (`macos-latest`, Apple Silicon): each runs the tests (with
+  `-X faulthandler`), then pip-installs PyInstaller, bundles, checks that Qt's platform
+  and SVG plugins and the app's own files are inside, starts the app and waits for its
+  window (on Windows, a title that starts with the app name, once), uploads a screenshot,
+  and last uploads `mp-noun-noun-X.Y.Z-windows.zip` / `mp-noun-noun-X.Y.Z-macos-arm64.dmg`.
+  Tests and bundle share a job so there's one Mac to find, not two, and the file exists
+  only if everything passed. The `.app` is ad-hoc signed (Apple Silicon runs nothing
+  unsigned) but has no Developer ID and isn't notarized.
+- **Optional for releases:** `build.yml` calls `bundles.yml`; the release job waits for it
+  but needs only the version check, `deb` and `rpm`, and attaches the zip and `.dmg` if
+  they were built. GitHub's Apple Silicon runners are sometimes all busy, and a job nobody
+  picks up is cancelled after 15 minutes.
+- **Nightly backfill:** `backfill.yml` runs at 08:00 UTC (and from *Run workflow*). If the
+  latest release lacks the zip or the `.dmg`, it builds it from the release's tag with
+  `bundles.yml`, attaches it and rewrites the notes. It stops trying after 14 days and
+  skips releases older than the bundles.
+- The release notes come from `.github/release-notes.sh SPEC HAS_WINDOWS HAS_MACOS`
+  (the newest `%changelog` bullets, then install steps for each file the release has),
+  used by both.
+- PyInstaller's spec goes in `build/` (`--specpath build`), away from the RPM's
+  `mp-noun-noun.spec`. Data files are added with absolute paths for the same reason.
+- The README's install section explains the unsigned starts: SmartScreen's *More info* ▸
+  *Run anyway*, and on macOS *Privacy & Security* ▸ *Open Anyway*, again after each update.
+- MP Chat's workflows are the reference.
 
 ### Branches
 
