@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from PyQt6.QtCore import QSettings
 
 from .credentials import Credentials
-from .settings_base import SettingsBase
+from .settings_base import SettingsBase, profile
 
 BAUD_RATES = [1200, 2400, 4800, 9600, 19200, 38400, 57600, 115200]
 MAX_PRESETS = 8
@@ -99,7 +99,10 @@ class Settings(SettingsBase):
 
     @classmethod
     def migrate_legacy(cls) -> bool:
-        """Copy settings saved under the old 'rotor-control' name, once, if there are no new ones."""
+        """Copy settings saved under the old 'rotor-control' name, once, if there are no new ones.
+        Never into a --profile: a new profile starts from the defaults."""
+        if profile():
+            return False
         new = cls.qsettings()
         if new.allKeys():
             return False

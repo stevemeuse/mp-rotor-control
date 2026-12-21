@@ -1,8 +1,9 @@
-.TH MP-ROTOR-CONTROL 1 "December 2026" "mp-rotor-control 1.13.0" "User Commands"
+.TH MP-ROTOR-CONTROL 1 "December 2026" "mp-rotor-control 1.14.0" "User Commands"
 .SH NAME
 mp-rotor-control \- point an antenna rotor by clicking a great-circle world map
 .SH SYNOPSIS
 .B mp-rotor-control
+[\fB\-\-profile\fR \fINAME\fR]
 [\fB\-\-version\fR]
 [\fB\-h\fR|\fB\-\-help\fR]
 .SH DESCRIPTION
@@ -17,6 +18,11 @@ Configuration is done in the program under Main \(-> Setup. The full user guide 
 available under Help \(-> User guide.
 .SH OPTIONS
 .TP
+.BI \-\-profile " NAME"
+Use the settings of profile \fINAME\fR (letters, digits, \- _ . only) instead of the
+ordinary ones, so a second copy can run alongside the first with its own settings, heard squares and window places (another rotor).
+A new profile starts from the defaults. The window title ends with [\fINAME\fR].
+.TP
 .B \-\-version
 Print the version and exit.
 .TP
@@ -26,6 +32,9 @@ Print a short usage summary and exit.
 .TP
 .I ~/.config/mp-rotor-control/mp-rotor-control.conf
 User settings.
+.TP
+.I ~/.config/mp-rotor-control/mp-rotor-control\-NAME.conf
+The settings of profile \fINAME\fR (\fB\-\-profile\fR).
 .TP
 .I ~/.local/share/mp-rotor-control/maps/
 Additional user map files (GeoJSON or equirectangular JPEG/PNG).

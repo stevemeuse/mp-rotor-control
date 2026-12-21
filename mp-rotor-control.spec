@@ -1,5 +1,5 @@
 Name:           mp-rotor-control
-Version:        1.13.0
+Version:        1.14.0
 Release:        1%{?dist}
 Summary:        Antenna rotor control on a great-circle world map
 License:        GPL-3.0-or-later AND LicenseRef-Public-Domain
@@ -54,6 +54,9 @@ make install DESTDIR=%{buildroot} PREFIX=%{_prefix} PYTHON=%{__python3}
 %{_mandir}/man1/%{name}.1*
 
 %changelog
+* Sun Dec 20 2026 Steve Meuse (N1JFU) <stevemeuse@users.noreply.github.com> - 1.14.0-1
+- New --profile NAME option: runs a second copy with its own settings (another rotor). The window title ends with [NAME]; see the user guide.
+
 * Sun Dec 20 2026 Steve Meuse (N1JFU) <stevemeuse@users.noreply.github.com> - 1.13.0-1
 - Update check: once a day MP Rotor Control asks GitHub for a newer release and offers to download it (Help > Check for updates…; turn it off in Setup).
 - Dark title bar stays dark when Always on top is turned on or off (Linux, X11).

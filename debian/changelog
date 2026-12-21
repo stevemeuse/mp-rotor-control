@@ -1,3 +1,10 @@
+mp-rotor-control (1.14.0) unstable; urgency=medium
+
+  * New --profile NAME option: runs a second copy with its own settings
+    (another rotor). The window title ends with [NAME]; see the user guide.
+
+ -- Steve Meuse (N1JFU) <stevemeuse@users.noreply.github.com>  Sun, 20 Dec 2026 20:16:10 -0500
+
 mp-rotor-control (1.13.0) unstable; urgency=medium
 
   * Update check: once a day MP Rotor Control asks GitHub for a newer
