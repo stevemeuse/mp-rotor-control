@@ -28,9 +28,9 @@ def header(kind, client="WSJT-X", schema=3):
     return struct.pack(">III", wsjtx.MAGIC, schema, kind) + utf8(client)
 
 
-def status(dial_hz, mode="FT8", client="WSJT-X", dx_call="", dx_grid=""):
+def status(dial_hz, mode="FT8", client="WSJT-X", dx_call="", dx_grid="", tx=False):
     return (header(1, client) + struct.pack(">Q", dial_hz) + utf8(mode) + utf8(dx_call) + utf8("-10")
-            + utf8("FT8") + b"\x00\x00\x00" + struct.pack(">ii", 1500, 1500) + utf8("N1JFU")
+            + utf8("FT8") + bytes([tx]) + b"\x00\x00" + struct.pack(">ii", 1500, 1500) + utf8("N1JFU")
             + utf8("FN42") + utf8(dx_grid) + b"\x00" + utf8("") + b"\x00\x00")
 
 
@@ -184,9 +184,63 @@ class MapPaintTests(unittest.TestCase):
             self.assertIn("CQ", tip)
             self.assertEqual(v.heard_tooltip(*geo.grid_to_latlon("FN42la")), "")
 
+    def test_tx_square(self):
+        from rotor_control import geo
+        from rotor_control.basemap import TX_COLOR
+        from rotor_control.mapview import WorldView
+        from rotor_control.regions import REGIONS
+        from rotor_control.regionview import RegionView
+        h = HeardStations()
+        h.handle(parse_datagram(decode("CQ K1ABC FN31")), {})
+        for v in (WorldView(), RegionView(REGIONS[0])):
+            v.resize(800, 700)
+            v.set_location(*geo.grid_to_latlon("FN42la"))
+            v.set_heard(h)
+            self.assertEqual(v.tx_squares(), [])
+            v.set_tx_target("K1ABC", "FN31")
+            (_none, lon, lat, fill, pen), = v.tx_squares()
+            self.assertEqual((lon, lat), (-74.0, 41.0))
+            self.assertEqual(pen.color().rgb(), TX_COLOR.rgb())
+            v.grab()
+            self.assertIn("Transmitting to K1ABC", v.heard_tooltip(*geo.grid_to_latlon("FN31pr")))
+            v.set_tx_target("JA1XYZ", "PM95")                 # a square nobody was heard in
+            tip = v.heard_tooltip(*geo.grid_to_latlon("PM95"))
+            self.assertIn("Transmitting to JA1XYZ", tip)
+            self.assertIn("bearing", tip)
+            v.set_tx_target("", "")
+            self.assertEqual(v.tx_squares(), [])
+
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TxTargetTests(unittest.TestCase):
+    def test_status_carries_tx_enabled(self):
+        self.assertTrue(parse_datagram(status(14_074_000, tx=True)).tx_enabled)
+        self.assertFalse(parse_datagram(status(14_074_000)).tx_enabled)
+
+    def test_tx_target_follows_tx_enable_and_grid(self):
+        lst = wsjtx.WsjtxListener(HeardStations())
+        got = []
+        lst.txChanged.connect(lambda *a: got.append(a))
+        lst.feed(status(14_074_000, dx_call="K1ABC", dx_grid="FN31"))             # selected, Tx off
+        lst.feed(status(14_074_000, dx_call="K1ABC", dx_grid="FN31pr", tx=True))  # calling him
+        lst.feed(status(14_074_000, dx_call="K1ABC", dx_grid="FN31pr", tx=True))  # repeat: nothing
+        lst.feed(status(14_074_000, dx_call="JA1XYZ", tx=True))                   # no grid yet
+        lst.feed(status(14_074_000, dx_call="JA1XYZ", dx_grid="PM95", tx=True))
+        lst.feed(status(7_074_000, dx_call="G4ABC", dx_grid="IO91", tx=True, client="JTDX"))
+        lst.feed(status(7_074_000, dx_call="G4ABC", dx_grid="IO91", client="JTDX"))  # JTDX stops
+        lst.feed(status(14_074_000, dx_call="JA1XYZ", dx_grid="PM95"))            # Tx off
+        self.assertEqual(got, [("K1ABC", "FN31"), ("", ""), ("JA1XYZ", "PM95"), ("G4ABC", "IO91"),
+                               ("JA1XYZ", "PM95"), ("", "")])
+
+    def test_stop_clears_tx_target(self):
+        lst = wsjtx.WsjtxListener(HeardStations())
+        lst.feed(status(14_074_000, dx_call="K1ABC", dx_grid="FN31", tx=True))
+        self.assertEqual(lst.tx_target, ("K1ABC", "FN31"))
+        lst.stop()
+        self.assertEqual(lst.tx_target, ("", ""))
 
 
 class DxSelectionTests(unittest.TestCase):

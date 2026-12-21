@@ -174,6 +174,11 @@ square of every station you decode. It works on all three maps.
 
 * **Bright yellow with a bold outline:** a station calling **CQ** (or QRZ), so you can work it.
 * **Lighter yellow:** a station heard in someone else's QSO.
+* **Red:** the station you are **transmitting to**: WSJT-X or JTDX has **Enable Tx** on,
+  and its **DX Call** and **DX Grid** boxes are filled in. The square turns red as soon as
+  you call and goes back to normal when Tx is turned off. If the station never sent a grid
+  and DX Grid is empty, no square is marked. With several copies of WSJT-X or JTDX running,
+  the most recent call wins. Hover the square to see the call.
 * Squares **fade out** over the time you choose, 15 minutes by default, so the map shows
   where the band is open *now*.
 * **Hover** a lit square to see who was heard there, with signal report, band, mode and

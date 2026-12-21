@@ -9,7 +9,8 @@ sending program's id, followed by the type's fields.
 We only listen. The messages used are:
   0  Heartbeat   -- sent every 15 s: the program (and so its band) is still there
   1  Status      -- dial frequency and mode, to label spots with a band; and the
-                    DX Call / DX Grid boxes, filled when you double-click a decode
+                    DX Call / DX Grid boxes, filled when you double-click a decode;
+                    and Tx Enable, so the square being called can be shown
   2  Decode      -- FT8/FT4/JT65/... text such as "CQ K1ABC FN42"
   10 WSPRDecode  -- WSPR spots, which carry the grid in their own field
 """
@@ -105,6 +106,7 @@ class Status:
     mode: str
     dx_call: str = ""
     dx_grid: str = ""
+    tx_enabled: bool = False
 
 
 @dataclass
@@ -152,7 +154,7 @@ def parse_datagram(data: bytes):
                 st.dx_call = r.utf8().strip().upper()
                 r.utf8()                # report
                 r.utf8()                # Tx mode
-                r.boolean()             # Tx enabled
+                tx_enabled = r.boolean()
                 r.boolean()             # transmitting
                 r.boolean()             # decoding
                 r.u32()                 # Rx DF
@@ -160,8 +162,10 @@ def parse_datagram(data: bytes):
                 r.utf8()                # DE call
                 r.utf8()                # DE grid
                 st.dx_grid = r.utf8().strip()
+                st.tx_enabled = tx_enabled
             except ValueError:          # an older or shorter Status: no DX fields
                 st.dx_call = st.dx_grid = ""
+                st.tx_enabled = False
             return st
         if kind == DECODE:
             new = r.boolean()
@@ -353,6 +357,8 @@ class WsjtxListener(QObject):
     bandsChanged = pyqtSignal()
     #: the DX Call / DX Grid in a WSJT-X/JTDX changed: client id, call, grid (either may be "")
     dxSelected = pyqtSignal(str, str, str)
+    #: the square being transmitted to changed: (call, 4-character grid), both "" for none
+    txChanged = pyqtSignal(str, str)
 
     def __init__(self, heard: HeardStations, parent=None):
         super().__init__(parent)
@@ -361,6 +367,10 @@ class WsjtxListener(QObject):
         self.dx: dict[str, tuple[str, str]] = {}      # client id -> (DX call, DX grid)
         #: the most recent DX selection in any client: (client, call, grid), or None
         self.current_dx: tuple[str, str, str] | None = None
+        #: client id -> (DX call, 4-character DX grid) while its Tx Enable is on with a grid
+        self.tx: dict[str, tuple[str, str]] = {}
+        #: the station transmitted to most recently, in any client: (call, grid) or ("", "")
+        self.tx_target: tuple[str, str] = ("", "")
         #: band -> when anything last arrived from a client tuned to it (time.time())
         self.band_seen: dict[str, float] = {}
         self.sock: QUdpSocket | None = None
@@ -402,6 +412,8 @@ class WsjtxListener(QObject):
             self.sock.close()
             self.sock.deleteLater()
             self.sock = None
+        self.tx.clear()
+        self._set_tx_target(("", ""))
         self._set_state("off")
 
     def active_bands(self, within_s: float, now: float | None = None) -> list[str]:
@@ -439,10 +451,28 @@ class WsjtxListener(QObject):
                 self.dx[msg.client] = sel
                 self.current_dx = (msg.client, *sel) if msg.dx_call else None
                 self.dxSelected.emit(msg.client, *sel)
+            self._note_tx(msg)
         spot = self.heard.handle(msg, self.bands)
         if spot is not None:
             self.spotted.emit(spot)
         return spot
+
+    def _note_tx(self, st: Status):
+        """Keep track of who each client is calling: Tx Enable on, a DX Call and a DX Grid."""
+        grid = st.dx_grid[:4].upper()
+        if st.tx_enabled and st.dx_call and _GRID4.match(grid):
+            target = (st.dx_call, grid)
+            if self.tx.get(st.client) != target:
+                self.tx[st.client] = target
+                self._set_tx_target(target)            # the newest call wins
+        elif self.tx.pop(st.client, None) is not None:
+            # this client stopped: fall back to another one still calling, if any
+            self._set_tx_target(next(reversed(self.tx.values()), ("", "")))
+
+    def _set_tx_target(self, target: tuple[str, str]):
+        if target != self.tx_target:
+            self.tx_target = target
+            self.txChanged.emit(*target)
 
     def _read(self):
         while self.sock is not None and self.sock.hasPendingDatagrams():
