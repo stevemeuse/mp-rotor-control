@@ -159,6 +159,7 @@ class MainWindow(QMainWindow):
         self.wsjtx.spotted.connect(lambda _s: self._heard_repaint.start())
         self.wsjtx.stateChanged.connect(self._update_wsjtx_label)
         self.wsjtx.dxSelected.connect(self._on_dx_selected)
+        self.wsjtx.txChanged.connect(lambda call, grid: [v.set_tx_target(call, grid) for v in self.views])
         self.wsjtx.bandsChanged.connect(self._update_wsjtx_label)
         # decodes arrive in bursts at the end of each period: repaint once per burst
         self._heard_repaint = QTimer(self, singleShot=True, interval=250, timeout=self._refresh_heard)

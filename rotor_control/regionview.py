@@ -313,7 +313,8 @@ class RegionView(BaseMapView):
 
     def _paint_heard(self, p: QPainter):
         lon_a, lon_b, lat_a, lat_b = self._visible()
-        for _sq, lon, lat, fill, pen in self.heard_squares():
+        # the square being transmitted to goes last, on top
+        for _sq, lon, lat, fill, pen in [*self.heard_squares(), *self.tx_squares()]:
             if lon + SQ_W < lon_a or lon > lon_b or lat + SQ_H < lat_a or lat > lat_b:
                 continue
             rect = QRectF(self.to_screen(lat + SQ_H, lon), self.to_screen(lat, lon + SQ_W))

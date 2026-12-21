@@ -228,7 +228,8 @@ class WorldView(BaseMapView):
     def _paint_heard(self, p: QPainter, R: float):
         # Each 2°x1° square, projected: sample its edges so the shape bends correctly.
         steps = [i / 4.0 for i in range(4)]
-        for _sq, lon, lat, fill, pen in self.heard_squares():
+        # the square being transmitted to goes last, on top
+        for _sq, lon, lat, fill, pen in [*self.heard_squares(), *self.tx_squares()]:
             edge = ([(lat, lon + 2.0 * f) for f in steps]
                     + [(lat + f, lon + 2.0) for f in steps]
                     + [(lat + 1.0, lon + 2.0 - 2.0 * f) for f in steps]

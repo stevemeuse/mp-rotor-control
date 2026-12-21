@@ -16,8 +16,8 @@ from PyQt6.QtGui import (QColor, QFont, QFontMetrics, QIcon, QImage, QPainter, Q
 from PyQt6.QtWidgets import QAbstractButton, QMenu, QToolButton, QToolTip, QVBoxLayout, QWidget
 
 from . import aurora, geo, tropo
-from .style import (DIM_TEXT, FORWARD_COLOR, OFFLINE, REC_COLOR, REFLECTED_COLOR, TEXT_COLOR,
-                    WARN_COLOR)
+from .style import (BAD_COLOR, DIM_TEXT, FORWARD_COLOR, OFFLINE, REC_COLOR, REFLECTED_COLOR,
+                    TEXT_COLOR, WARN_COLOR)
 
 # The map's names for the shared MP palette (style.py)
 ROTOR_COLOR = FORWARD_COLOR              # the main reading: where the antenna points
@@ -37,6 +37,7 @@ MOON_DARK = QColor(70, 78, 92)             # the unlit part of the moon marker
 TERMINATOR_COLOR = QColor(226, 232, 240, 150)
 GREYLINE_STEP = 4                         # shade computed every this many pixels, then smoothed
 HEARD_COLOR = QColor(255, 221, 0)          # grid squares heard via WSJT-X
+TX_COLOR = BAD_COLOR                       # the square WSJT-X is transmitting to
 TOOLTIP_MAX_CALLS = 12
 
 DRAG_THRESHOLD = 6
@@ -363,6 +364,7 @@ class BaseMapView(QWidget):
         self._dragging = False
 
         self.heard = None                       # wsjtx.HeardStations, when listening
+        self.tx_target = ("", "")               # (call, 4-character grid) WSJT-X is calling
 
         self.show_greyline = False
         self.show_sun = True
@@ -445,7 +447,28 @@ class BaseMapView(QWidget):
         self.heard = heard
         self.update()
 
+    def set_tx_target(self, call: str, grid: str):
+        """Mark the square WSJT-X is transmitting to (grid "" clears it)."""
+        if (call, grid) != self.tx_target:
+            self.tx_target = (call, grid)
+            self.update()
+
     # ------------------------------------------------- heard grid squares
+    @staticmethod
+    def _square_corner(g: str) -> tuple[float, float]:
+        """(lon_west, lat_south) of a 4-character grid square."""
+        return ((ord(g[0]) - 65) * 20.0 - 180.0 + int(g[2]) * 2.0,
+                (ord(g[1]) - 65) * 10.0 - 90.0 + int(g[3]) * 1.0)
+
+    def tx_squares(self):
+        """The square being transmitted to, in the form heard_squares() uses ([] if none)."""
+        g = self.tx_target[1]
+        if len(g) != 4:
+            return []
+        fill = QColor(TX_COLOR)
+        fill.setAlpha(220)
+        return [(None, *self._square_corner(g), fill, QPen(TX_COLOR, 2.5))]
+
     def heard_squares(self):
         """[(HeardSquare, lon_west, lat_south, fill QColor, outline QPen)], oldest first."""
         if self.heard is None:
@@ -453,9 +476,7 @@ class BaseMapView(QWidget):
         now, fade = time.time(), self.heard.fade_s
         out = []
         for sq in self.heard.squares(now).values():
-            g = sq.grid
-            lon = (ord(g[0]) - 65) * 20.0 - 180.0 + int(g[2]) * 2.0
-            lat = (ord(g[1]) - 65) * 10.0 - 90.0 + int(g[3]) * 1.0
+            lon, lat = self._square_corner(sq.grid)
             k = 0.2 + 0.8 * sq.strength(now, fade)
             fill = QColor(HEARD_COLOR)
             fill.setAlpha(int((200 if sq.cq else 120) * k))
@@ -471,11 +492,16 @@ class BaseMapView(QWidget):
             return ""
         g = geo.latlon_to_grid(lat, lon, 4)
         sq = self.heard.squares().get(g)
-        if sq is None:
+        call, tx_grid = self.tx_target
+        tx = (f"<b style='color:{TX_COLOR.name()}'>Transmitting to {html.escape(call)}</b><br>"
+              if tx_grid == g else "")
+        if sq is None and not tx:
             return ""
-        now = time.time()
         brg, dist = geo.bearing_distance(self.lat0, self.lon0, lat, lon)
         d = dist / geo.KM_PER_MILE if self.units == "mi" else dist
+        if sq is None:
+            return f"<b>{g}</b><br>{tx}bearing {brg:.0f}° · {d:,.0f} {self.units}"
+        now = time.time()
         n = len(sq.spots)
         rows = []
         for s in sq.spots[:TOOLTIP_MAX_CALLS]:
@@ -487,7 +513,7 @@ class BaseMapView(QWidget):
                         f"<td align='right'>{s.snr:+d} dB</td><td>{html.escape(what)}</td>"
                         f"<td>{ago_txt}</td></tr>")
         more = f"<br>… and {n - TOOLTIP_MAX_CALLS} more" if n > TOOLTIP_MAX_CALLS else ""
-        return (f"<b>{g}</b> — heard {n} station{'s' if n != 1 else ''}<br>"
+        return (f"<b>{g}</b> — heard {n} station{'s' if n != 1 else ''}<br>{tx}"
                 f"bearing {brg:.0f}° · {d:,.0f} {self.units}"
                 f"<table cellspacing='4'>{''.join(rows)}</table>{more}")
 
