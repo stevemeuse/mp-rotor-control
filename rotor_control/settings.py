@@ -42,6 +42,7 @@ class Settings(SettingsBase):
     moon_track_step_deg: int = 0      # Track Moon re-aims after this much drift; 0 = beamwidth / 4
     beamwidth_deg: int = 30           # antenna beamwidth (total, degrees) drawn around the heading
     theme: str = "system"             # menus, dialogs, title bars: "system" | "light" | "dark"
+    check_updates: bool = True        # look for a newer release on GitHub once a day
     always_on_top: bool = False
     controls_position: str = "top-left"   # Bearing/Grid/Stop row: top-left|top-right|bottom-left|bottom-right
     auto_connect: bool = True
@@ -49,6 +50,8 @@ class Settings(SettingsBase):
     park_heading: int = 0             # the P button turns here
     # --- session state, saved on exit and restored at start-up
     window_geometry: str = ""         # base64 QMainWindow.saveGeometry()
+    skipped_version: str = ""         # a release the user chose to skip ("" = none)
+    last_update_check: int = 0        # when the last automatic update check ran (Unix time)
     map_window_geometry: str = ""     # the same, for the map views while the compact view is up
     long_path: bool = False
     moon_tracking: bool = False       # resumed only if the moon is still up

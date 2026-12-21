@@ -25,6 +25,7 @@ from .regionview import RegionView
 from .settings import PASSWORDS, Settings
 from .style import BAD_COLOR, BG_COLOR, GOOD_COLOR, TEXT_COLOR
 from .theme import THEMES, ThemeManager
+from .updates import Updates
 from .setup_dialog import SetupDialog
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -113,6 +114,7 @@ class MainWindow(QMainWindow):
         self.resize(980, 900)
         self.settings = Settings.load()
         self.theme = theme
+        self.updates = Updates(self, lambda: self.settings, APP_NAME, __version__, __url__)
         self.countries = maps.CountryIndex()
 
         self.world = WorldView()
@@ -325,6 +327,7 @@ class MainWindow(QMainWindow):
         help_.addAction("&Hamlib documentation (web)",
                         lambda: QDesktopServices.openUrl(QUrl("https://hamlib.github.io/")))
         help_.addSeparator()
+        help_.addAction("Check for &updates…", self.updates.check_now)
         help_.addAction("&About MP Rotor Control", self.show_about)
 
     def _toggle_action(self, menu, text, setting, apply):
@@ -1451,6 +1454,7 @@ def main() -> int:
     if w.settings.always_on_top:
         w.setWindowFlag(Qt.WindowType.WindowStaysOnTopHint, True)
     w.show()
+    w.updates.start()
     return app.exec()
 
 

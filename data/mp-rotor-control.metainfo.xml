@@ -20,6 +20,14 @@
   <launchable type="desktop-id">mp-rotor-control.desktop</launchable>
   <categories><category>HamRadio</category></categories>
   <releases>
+    <release version="1.13.0" date="2026-12-20">
+      <description>
+        <ul>
+          <li>Update check: once a day MP Rotor Control asks GitHub for a newer release and offers to download it (Help &gt; Check for updates…; turn it off in Setup).</li>
+          <li>Dark title bar stays dark when Always on top is turned on or off (Linux, X11).</li>
+        </ul>
+      </description>
+    </release>
     <release version="1.12.1" date="2026-12-18">
       <description>
         <ul>

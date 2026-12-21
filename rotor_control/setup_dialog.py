@@ -172,7 +172,11 @@ class SetupDialog(QDialog):
         self.theme.setCurrentIndex(max(self.theme.findData(settings.theme), 0))
         self.theme.setToolTip("Menus, dialogs and title bar (the maps are always dark). "
                               "System follows the desktop's setting.")
-        QFormLayout(look).addRow("Theme:", self.theme)
+        self.check_updates = QCheckBox("Check GitHub for a newer version once a day")
+        self.check_updates.setChecked(settings.check_updates)
+        look_form = QFormLayout(look)
+        look_form.addRow("Theme:", self.theme)
+        look_form.addRow(self.check_updates)
         main.addWidget(look)
         main.addStretch(1)
 
@@ -480,6 +484,7 @@ class SetupDialog(QDialog):
             return
         s = self._s
         s.theme = self.theme.currentData()
+        s.check_updates = self.check_updates.isChecked()
         s.wsjtx_enabled = self.wsjtx_enabled.isChecked()
         s.wsjtx_port = self.wsjtx_port.value()
         s.wsjtx_group = group
