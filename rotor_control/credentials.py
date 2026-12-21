@@ -1,4 +1,4 @@
-# Vendored from mp-common 0.4.0 (sha256 ad2a51e2e557acda): edit it there, then run `make sync-common`.
+# Vendored from mp-common 0.5.0 (sha256 ad2a51e2e557acda): edit it there, then run `make sync-common`.
 """Passwords kept in the system keyring, for the services an MP program logs in to.
 
 The `keyring` package (python3-keyring, a *Recommends*) reaches the Secret Service

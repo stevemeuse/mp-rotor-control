@@ -246,6 +246,9 @@ Windows Credential Manager or the macOS Keychain.
 make test
 ```
 
+`mp-rotor-control --profile NAME` runs a second copy with its own settings, for another
+rotor (see the user guide, *Two rotors at once*).
+
 ## Build packages
 
 | Target | Needs | Output |

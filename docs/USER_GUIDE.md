@@ -32,6 +32,18 @@ map" used by amateur radio operators. In this projection:
 > **Tip:** Prefer the `/dev/serial/by-id/…` names in the device list. They stay the
 > same across reboots and re-plugging. `/dev/ttyUSB0` can change.
 
+### Two rotors at once
+
+Run a second copy with its own settings by giving it a profile name:
+
+    mp-rotor-control --profile vhf
+
+The profile keeps its own rotor connection, grid square, presets, heard squares, window
+places and the rest, and the window title ends with **[vhf]** so you can tell the windows
+apart. Maps and saved passwords are shared. A new profile starts from the defaults, so
+Setup opens for its rotor (a second rotctld needs a port of its own, such as 4543). Use
+the same `--profile` every time, for example in a copy of the desktop launcher.
+
 ## Turning the antenna
 
 | Action | How |

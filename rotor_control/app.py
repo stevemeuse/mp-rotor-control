@@ -23,6 +23,7 @@ from .controlpanel import BearingEdit, ControlPanel
 from .regions import REGIONS
 from .regionview import RegionView
 from .settings import PASSWORDS, Settings
+from .settings_base import with_profile
 from .style import BAD_COLOR, BG_COLOR, GOOD_COLOR, TEXT_COLOR
 from .theme import THEMES, ThemeManager
 from .updates import Updates
@@ -110,7 +111,7 @@ class StatusBar(QStatusBar):
 class MainWindow(QMainWindow):
     def __init__(self, theme: ThemeManager | None = None):
         super().__init__()
-        self.setWindowTitle(APP_NAME)
+        self.setWindowTitle(with_profile(APP_NAME))
         self.resize(980, 900)
         self.settings = Settings.load()
         self.theme = theme
@@ -504,7 +505,7 @@ class MainWindow(QMainWindow):
             lat, lon = geo.grid_to_latlon(self.settings.grid)
             for v in self.views:
                 v.set_location(lat, lon)
-            self.setWindowTitle(f"MP Rotor Control — {self.settings.grid}")
+            self.setWindowTitle(with_profile(f"{APP_NAME} — {self.settings.grid}"))
             if hasattr(self, "_moon_timer"):
                 self._moon_tick()
 
@@ -1345,7 +1346,7 @@ class MainWindow(QMainWindow):
     # ------------------------------------------------------ session state
     @staticmethod
     def _heard_file() -> Path:
-        return Path(Settings.qsettings().fileName()).with_name("heard.json")
+        return Settings.data_file("heard.json")                 # heard-NAME.json under --profile
 
     def _save_session(self):
         """Window, zoom, Long Path, Track Moon, the last target and the heard squares."""
