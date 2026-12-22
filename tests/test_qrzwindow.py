@@ -30,6 +30,14 @@ class QrzWindowTests(unittest.TestCase):
         self.assertFalse(w.photo.pixmap().isNull())
         self.assertEqual(w.photo.toolTip(), "No photo on QRZ.com")
 
+    def test_nickname_is_shown_once(self):
+        w = QrzWindow()
+        rec = {"call": "K1ABC", "fname": "Robert", "name": "Smith", "nickname": "Bob"}
+        w.show_record(rec | {"name_fmt": 'Robert "Bob" Smith'})
+        self.assertEqual(w.name.text(), 'Robert "Bob" Smith')
+        w.show_record(rec)                                  # no formatted name from QRZ
+        self.assertEqual(w.name.text(), 'Robert "Bob" Smith')
+
     def test_next_record_replaces_the_last(self):
         w = QrzWindow()
         w.show_record(REC)

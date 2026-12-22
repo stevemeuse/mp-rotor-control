@@ -1,5 +1,5 @@
 Name:           mp-rotor-control
-Version:        1.14.1
+Version:        1.14.2
 Release:        1%{?dist}
 Summary:        Antenna rotor control on a great-circle world map
 License:        GPL-3.0-or-later AND LicenseRef-Public-Domain
@@ -54,6 +54,9 @@ make install DESTDIR=%{buildroot} PREFIX=%{_prefix} PYTHON=%{__python3}
 %{_mandir}/man1/%{name}.1*
 
 %changelog
+* Tue Dec 22 2026 Steve Meuse (N1JFU) <stevemeuse@users.noreply.github.com> - 1.14.2-1
+- QRZ.com details window: a nickname is shown once, inside the name, instead of again at the end
+
 * Mon Dec 21 2026 Steve Meuse (N1JFU) <stevemeuse@users.noreply.github.com> - 1.14.1-1
 - Heard stations: the grid square of the station you are transmitting to in WSJT-X or JTDX (Enable Tx on, DX Call and DX Grid filled in) is shown in red on the maps; hover it to see the call
 
