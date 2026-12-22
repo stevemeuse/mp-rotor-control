@@ -149,9 +149,9 @@ class QrzWindow(QWidget):
         call = g("call", call).upper()
         self.setWindowTitle(f"QRZ.com — {call}")
         self.call.setText(call)
-        name = g("name_fmt") or " ".join(x for x in (g("fname", ""), g("name", "")) if x)
-        if g("nickname"):
-            name += f"  “{g('nickname')}”"
+        # name_fmt already has the nickname in it: First "Nick" Last
+        nick = f'"{g("nickname")}"' if g("nickname") else ""
+        name = g("name_fmt") or " ".join(x for x in (g("fname", ""), nick, g("name", "")) if x)
         self.name.setText(name)
         parts = (g("addr2", "") + ("," if g("state") else ""), g("state", ""), g("zip", ""))
         town = " ".join(x for x in parts if x)
