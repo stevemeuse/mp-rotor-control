@@ -365,6 +365,11 @@ longitude: faint green for a few percent, through yellow, to red at 90% and over
 
 * The status bar, at the left, shows which forecast is on the map (e.g. `Aurora: 22:47Z`,
   in UTC). Hover it for the observation and forecast times.
+* Next to it is the planetary **Kp index** (e.g. `Kp = 2.67`): how disturbed the Earth's
+  magnetic field is, from 0 to 9. It's NOAA's running estimate, refreshed every 5 minutes.
+  Gray is quiet (0–2), gold unsettled to active (3–4), light red a minor storm (5) and dark
+  red a moderate storm or stronger (6 and up). The colour goes by the nearest whole number,
+  so 2.67 is gold. It shows `Kp = ?` when there's no estimate from the last hour.
 * Hovering over the map adds the aurora chance under the cursor to the status bar.
 * The forecast is downloaded when you turn it on and every 10 minutes after, about 1 MB
   each time, from `services.swpc.noaa.gov`. Nothing is downloaded while it's off. If a

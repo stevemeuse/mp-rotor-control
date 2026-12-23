@@ -52,7 +52,7 @@ It can also highlight the map based on WSJT/JTDX UDP broadcast packets:
   QRZ returns for the station you looked up
 - **Live rotor heading** with the antenna's beamwidth drawn around it
 - **Grey line:** day/night shading with the sunrise/sunset line and the sun's position
-- **Aurora:** NOAA's live aurora forecast shaded on the map
+- **Aurora:** NOAA's live aurora forecast shaded on the map, with the Kp index
 - **Tropo:** VHF/UHF enhancement and ducting forecast, worked out from NOAA's GFS weather model
 - **Moon (EME):** azimuth, elevation and moonrise time; **Point at Moon** and
   **Track Moon**, which follows the moon until it sets
@@ -109,6 +109,16 @@ The status bar shows the forecast's time (e.g. `Aurora: 22:47Z`, in UTC; hover i
 observation time too). Hovering the map adds the chance at the cursor (e.g.
 `aurora 18%`). If a download fails, the label turns red and the last forecast stays on
 the map; it retries every 2 minutes. Nothing is downloaded while the layer is off.
+
+Beside it is the planetary **Kp index** (e.g. `Kp = 2.67`), NOAA's running estimate from
+`services.swpc.noaa.gov/json/planetary_k_index_1m.json`, refreshed every 5 minutes:
+
+| Kp (nearest whole number) | Colour |
+|---|---|
+| 0–2, quiet | gray |
+| 3–4, unsettled to active | gold |
+| 5, minor storm | light red |
+| 6 and up, moderate storm or stronger | dark red |
 
 ### Caveats
 

@@ -10,6 +10,13 @@ probability (percent) of seeing aurora there about half an hour to an hour ahead
      "coordinates": [[0, -90, 3], [0, -89, 0], ...]}       # lon 0..359, lat -90..90
 
 It is refreshed about every five minutes; we fetch it every ten while the overlay is on.
+
+The planetary Kp index (how disturbed the Earth's magnetic field is, 0 to 9) comes along
+with it, from SWPC's running estimate, which has one entry a minute, oldest first:
+
+    https://services.swpc.noaa.gov/json/planetary_k_index_1m.json
+
+    [{"time_tag": "2026-12-23T16:47:00", "kp_index": 3, "estimated_kp": 2.67, "kp": "3M"}, ...]
 """
 
 from __future__ import annotations
@@ -18,6 +25,7 @@ import json
 import math
 import time
 from dataclasses import dataclass
+from datetime import datetime, timezone
 
 import numpy as np
 from PyQt6.QtCore import QObject, QTimer, QUrl, pyqtSignal
@@ -26,7 +34,10 @@ from PyQt6.QtNetwork import QNetworkAccessManager, QNetworkReply, QNetworkReques
 from . import __version__
 
 URL = "https://services.swpc.noaa.gov/json/ovation_aurora_latest.json"
+KP_URL = "https://services.swpc.noaa.gov/json/planetary_k_index_1m.json"
 REFRESH_MS = 10 * 60 * 1000
+KP_REFRESH_MS = 5 * 60 * 1000        # a small file (about 30 kB)
+KP_MAX_AGE_S = 60 * 60               # an estimate older than this isn't shown as current
 RETRY_MS = 2 * 60 * 1000             # after a failed download
 TIMEOUT_MS = 30 * 1000
 #: below this probability (percent) nothing is drawn
@@ -63,6 +74,37 @@ def parse_ovation(data: bytes) -> AuroraMap:
     return AuroraMap(grid, str(d.get("Observation Time", "")), str(d.get("Forecast Time", "")), time.time())
 
 
+@dataclass
+class KpIndex:
+    value: float                # 0.00 to 9.00, in thirds
+    time: datetime              # UTC
+
+    def age_s(self) -> float:
+        return (datetime.now(timezone.utc) - self.time).total_seconds()
+
+    def level(self) -> int:
+        """The whole Kp it counts as: 2.67 is "3-", so 3, and 4.67 ("5-") is 5, which is
+        where NOAA's G1 storm level starts."""
+        return math.floor(self.value + 0.5)
+
+
+def parse_kp(data: bytes) -> KpIndex:
+    """The newest estimate in SWPC's planetary_k_index_1m.json. Raises ValueError if there is none."""
+    try:
+        rows = json.loads(data)
+    except ValueError as e:
+        raise ValueError(f"not a Kp index file ({e})") from None
+    for row in reversed(rows if isinstance(rows, list) else []):
+        try:
+            value = float(row["estimated_kp"])
+            when = datetime.strptime(row["time_tag"][:19], "%Y-%m-%dT%H:%M:%S").replace(tzinfo=timezone.utc)
+        except (KeyError, TypeError, ValueError):
+            continue                          # a minute without an estimate
+        if 0.0 <= value <= 9.0:
+            return KpIndex(value, when)
+    raise ValueError("not a Kp index file (no estimates in it)")
+
+
 def sample(m: AuroraMap, lat, lon):
     """Aurora probability (percent) at lat/lon -- floats or numpy arrays -- interpolated
     between the whole-degree grid points."""
@@ -95,23 +137,33 @@ def colours(percent) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
     return (a, *(np.asarray(c, dtype=np.float32).astype(np.uint32) * a // 255 for c in (r, g, b)))
 
 
-class AuroraFeed(QObject):
-    """Downloads the OVATION forecast now and every REFRESH_MS while started."""
+class _Feed(QObject):
+    """Downloads one SWPC file now and every `refresh_ms` while started."""
 
-    updated = pyqtSignal(object)      # AuroraMap
+    updated = pyqtSignal(object)      # what parse() returns
     failed = pyqtSignal(str)
+    url = ""
+    refresh_ms = REFRESH_MS
+
+    @staticmethod
+    def parse(data: bytes):
+        raise NotImplementedError
 
     def __init__(self, parent=None):
         super().__init__(parent)
         self._net = QNetworkAccessManager(self)
         self._timer = QTimer(self, singleShot=True, timeout=self.fetch)
         self._reply: QNetworkReply | None = None
-        self.latest: AuroraMap | None = None
+        self.latest = None                    # the last good parse() result
         self.error = ""
 
     @property
     def running(self) -> bool:
         return self._timer.isActive() or self._reply is not None
+
+    @property
+    def downloading(self) -> bool:
+        return self._reply is not None
 
     def start(self):
         if not self.running:
@@ -127,7 +179,7 @@ class AuroraFeed(QObject):
     def fetch(self):
         if self._reply is not None:
             return
-        req = QNetworkRequest(QUrl(URL))
+        req = QNetworkRequest(QUrl(self.url))
         req.setHeader(QNetworkRequest.KnownHeaders.UserAgentHeader, f"MP-Rotor-Control/{__version__}")
         req.setTransferTimeout(TIMEOUT_MS)
         self._reply = self._net.get(req)
@@ -140,7 +192,7 @@ class AuroraFeed(QObject):
         try:
             if reply.error() != QNetworkReply.NetworkError.NoError:
                 raise ValueError(reply.errorString())
-            m = parse_ovation(bytes(reply.readAll()))
+            m = self.parse(bytes(reply.readAll()))
         except ValueError as e:
             self.error = str(e)
             self._timer.start(RETRY_MS)
@@ -149,8 +201,23 @@ class AuroraFeed(QObject):
         finally:
             reply.deleteLater()
         self.latest, self.error = m, ""
-        self._timer.start(REFRESH_MS)
+        self._timer.start(self.refresh_ms)
         self.updated.emit(m)
+
+
+class AuroraFeed(_Feed):
+    """The OVATION forecast: `latest` is an AuroraMap."""
+
+    url = URL
+    parse = staticmethod(parse_ovation)
+
+
+class KpFeed(_Feed):
+    """The estimated planetary Kp: `latest` is a KpIndex."""
+
+    url = KP_URL
+    refresh_ms = KP_REFRESH_MS
+    parse = staticmethod(parse_kp)
 
 
 def percent_at(m: AuroraMap | None, lat: float, lon: float) -> float:

@@ -1,3 +1,12 @@
+mp-rotor-control (1.15.0) unstable; urgency=medium
+
+  * The status bar shows the planetary Kp index (e.g. Kp = 2.67) while View
+    > Aurora is on: gray when quiet (0-2), gold when unsettled (3-4), light
+    red for a minor storm (5) and dark red from 6 up. It's NOAA's live
+    estimate, refreshed every 5 minutes; hover it for the time.
+
+ -- Steve Meuse (N1JFU) <stevemeuse@users.noreply.github.com>  Wed, 23 Dec 2026 11:58:31 -0500
+
 mp-rotor-control (1.14.2) unstable; urgency=medium
 
   * QRZ.com details window: a nickname is shown once, inside the name,
