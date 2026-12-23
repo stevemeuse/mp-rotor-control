@@ -39,6 +39,15 @@ APP_NAME = "MP Rotor Control"
 OK_COLOR = GOOD_COLOR.name()
 ERR_COLOR = BAD_COLOR.name()
 
+
+def kp_style(level: int) -> str:
+    """Style sheet for the status bar's Kp read-out: gray when quiet (0-2), gold when
+    unsettled (3-4), light red for a minor storm (5). From 6 it's a dark red block with
+    light text: dark red text can't be read on the bar's dark background."""
+    if level >= 6:
+        return f"background: #a4161a; color: {TEXT_COLOR.name()}; border-radius: 3px;"
+    return f"color: {'#ff8080' if level == 5 else '#ffc83d' if level >= 3 else '#9aa5ae'};"
+
 CONTROL_POSITIONS = [("top-left", "&Top left"), ("top-right", "Top &right"),
                      ("bottom-left", "&Bottom left"), ("bottom-right", "Bottom ri&ght")]
 DOCS = ROOT / "docs" / "USER_GUIDE.md"
@@ -207,6 +216,9 @@ class MainWindow(QMainWindow):
         self.aurora = aurora.AuroraFeed(self)
         self.aurora.updated.connect(self._on_aurora)
         self.aurora.failed.connect(lambda _e: self._update_aurora_label())
+        self.kp = aurora.KpFeed(self)
+        self.kp.updated.connect(lambda _k: self._update_kp_label())
+        self.kp.failed.connect(lambda _e: self._update_kp_label())
         self._apply_aurora(self.settings.show_aurora)
         self.tropo = tropo.TropoFeed(self)
         self.tropo.updated.connect(self._on_tropo)
@@ -491,6 +503,8 @@ class MainWindow(QMainWindow):
         sb.addWidget(self.wsjtx_label)
         self.aurora_label = QLabel()                # which aurora forecast is on the map
         sb.addWidget(self.aurora_label)
+        self.kp_label = QLabel()                    # the Kp index, while the aurora is shown
+        sb.addWidget(self.kp_label)
         self.tropo_label = QLabel()                 # which tropo forecast is on the map
         sb.addWidget(self.tropo_label)
         sb.add_message_area()
@@ -749,13 +763,16 @@ class MainWindow(QMainWindow):
     def _apply_aurora(self, on: bool):
         if on:
             self.aurora.start()
+            self.kp.start()
             m = self.aurora.latest
         else:
             self.aurora.stop()
+            self.kp.stop()
             m = None
         for v in self.views:
             v.set_aurora(m)
         self._update_aurora_label()
+        self._update_kp_label()
 
     def _on_aurora(self, m):
         if self.settings.show_aurora:
@@ -783,6 +800,36 @@ class MainWindow(QMainWindow):
                f"Refreshed every 10 minutes.")
         if err:
             tip += f"\nThe last refresh failed ({err}); showing the previous forecast."
+        lab.setToolTip(tip)
+
+    def _update_kp_label(self):
+        lab = self.kp_label
+        k, err = self.kp.latest, self.kp.error
+        if not self.settings.show_aurora:
+            lab.setText("")
+            lab.setStyleSheet("")
+            return
+        if k is None or k.age_s() > aurora.KP_MAX_AGE_S:
+            # no number rather than an old one. Not red when it fails: here red means a storm
+            lab.setText("  Kp = ?  ")
+            lab.setStyleSheet(kp_style(0))
+            if err:
+                tip = f"Couldn't download the Kp index: {err}\nRetrying every 2 minutes."
+            elif k is None or self.kp.downloading:
+                tip = "Downloading the Kp index from NOAA SWPC"
+            else:
+                tip = f"NOAA SWPC's newest Kp estimate is from {k.time:%Y-%m-%d %H:%M}Z: too old to show"
+            lab.setToolTip(tip)
+            return
+        lab.setText(f"  Kp = {k.value:.2f}  ")
+        lab.setStyleSheet(kp_style(k.level()))
+        tip = (f"Planetary Kp index, NOAA SWPC's estimate at {k.time:%Y-%m-%d %H:%M}Z: how disturbed the "
+               f"Earth's magnetic field is, from 0 to 9.\n"
+               f"Gray: quiet (0-2). Gold: unsettled to active (3-4). Light red: minor storm (5). "
+               f"Dark red: moderate storm or stronger (6-9).\n"
+               f"Refreshed every 5 minutes.")
+        if err:
+            tip += f"\nThe last refresh failed ({err}); showing the previous estimate."
         lab.setToolTip(tip)
 
     # -------------------------------------------------------------- tropo

@@ -20,6 +20,13 @@
   <launchable type="desktop-id">mp-rotor-control.desktop</launchable>
   <categories><category>HamRadio</category></categories>
   <releases>
+    <release version="1.15.0" date="2026-12-23">
+      <description>
+        <ul>
+          <li>The status bar shows the planetary Kp index (e.g. Kp = 2.67) while View &gt; Aurora is on: gray when quiet (0-2), gold when unsettled (3-4), light red for a minor storm (5) and dark red from 6 up. It's NOAA's live estimate, refreshed every 5 minutes; hover it for the time.</li>
+        </ul>
+      </description>
+    </release>
     <release version="1.14.2" date="2026-12-22">
       <description>
         <ul>

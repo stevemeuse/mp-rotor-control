@@ -1,5 +1,5 @@
 Name:           mp-rotor-control
-Version:        1.14.2
+Version:        1.15.0
 Release:        1%{?dist}
 Summary:        Antenna rotor control on a great-circle world map
 License:        GPL-3.0-or-later AND LicenseRef-Public-Domain
@@ -54,6 +54,9 @@ make install DESTDIR=%{buildroot} PREFIX=%{_prefix} PYTHON=%{__python3}
 %{_mandir}/man1/%{name}.1*
 
 %changelog
+* Wed Dec 23 2026 Steve Meuse (N1JFU) <stevemeuse@users.noreply.github.com> - 1.15.0-1
+- The status bar shows the planetary Kp index (e.g. Kp = 2.67) while View > Aurora is on: gray when quiet (0-2), gold when unsettled (3-4), light red for a minor storm (5) and dark red from 6 up. It's NOAA's live estimate, refreshed every 5 minutes; hover it for the time.
+
 * Tue Dec 22 2026 Steve Meuse (N1JFU) <stevemeuse@users.noreply.github.com> - 1.14.2-1
 - QRZ.com details window: a nickname is shown once, inside the name, instead of again at the end
 
