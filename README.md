@@ -200,6 +200,14 @@ system, is the classic set-up for a tropo opening.
 - Add network positioning from logbook/wsjt, etc
 - Add and test elevation control for EME
 
+## Install
+
+Download the package for your system from the
+[latest release](https://github.com/stevemeuse/mp-rotor-control/releases/latest):
+
+* **Debian, Ubuntu, Mint, Raspberry Pi OS:** `sudo apt install ./mp-rotor-control_*_all.deb`
+* **Fedora and other RPM distributions:** `sudo dnf install ./mp-rotor-control-*.noarch.rpm`
+
 ## Dependencies
 
 | Distro | Command |
