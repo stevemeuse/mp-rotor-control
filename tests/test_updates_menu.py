@@ -49,6 +49,41 @@ class UpdateWiringTests(unittest.TestCase):
         d._accept()                                     # OK: validates, then fills in the settings
         self.assertFalse(d._s.check_updates)
 
+    def test_hamdb_checkbox_reaches_the_lookup(self):
+        d = SetupDialog(Settings(grid="FN42la"), self.w)
+        self.assertFalse(d.use_hamdb.isChecked())
+        d.use_hamdb.setChecked(True)
+        d._accept()
+        self.assertTrue(d._s.use_hamdb)
+        saved = self.w.settings
+        self.w.settings = d._s
+        try:
+            self.w._apply_lookup_sources()
+            self.assertTrue(self.w.callsigns.sources.use_hamdb)
+        finally:
+            self.w.settings = saved
+            self.w._apply_lookup_sources()
+
+    def test_look_up_first_in(self):
+        d = SetupDialog(Settings(grid="FN42la"), self.w)
+
+        def choose(key):
+            d.lookup_first.setCurrentIndex(d.lookup_first.findData(key))
+        self.assertEqual(d.lookup_first.currentData(), "")
+        qrz = d.lookup_first.model().item(d.lookup_first.findData("qrz"))
+        self.assertFalse(qrz.isEnabled())                   # no username yet
+        d.lookup_accounts["qrz"][0].setText("me")
+        self.assertTrue(qrz.isEnabled())
+        choose("hamdb")
+        self.assertTrue(d.use_hamdb.isChecked())            # choosing it turns it on
+        d.use_hamdb.setChecked(False)
+        self.assertEqual(d.lookup_first.currentData(), "")  # and off again: back to automatic
+        choose("hamdb")
+        d._accept()
+        self.assertEqual((d._s.lookup_first, d._s.use_hamdb), ("hamdb", True))
+        d = SetupDialog(d._s, self.w)
+        self.assertEqual(d.lookup_first.currentData(), "hamdb")
+
 
 if __name__ == "__main__":
     unittest.main()

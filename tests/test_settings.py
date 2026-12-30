@@ -55,6 +55,17 @@ class ThemeSettingTests(unittest.TestCase):
         q.sync()
         self.assertEqual(Settings.load().theme, "light")
 
+    def test_old_qrz_window_setting_is_carried_over(self):
+        q = Settings.qsettings()
+        q.setValue("show_qrz_window", True)
+        q.setValue("qrz_window_geometry", "abc")
+        q.sync()
+        s = Settings.load()
+        self.assertEqual((s.show_lookup_window, s.lookup_window_geometry), (True, "abc"))
+        s.show_lookup_window = False
+        s.save()
+        self.assertFalse(Settings.load().show_lookup_window)
+
     def test_round_trip(self):
         Settings(theme="dark", always_on_top=True, grid="FN42la").save()
         s = Settings.load()

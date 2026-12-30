@@ -1,5 +1,5 @@
 Name:           mp-rotor-control
-Version:        1.15.0
+Version:        1.16.0
 Release:        1%{?dist}
 Summary:        Antenna rotor control on a great-circle world map
 License:        GPL-3.0-or-later AND LicenseRef-Public-Domain
@@ -54,6 +54,12 @@ make install DESTDIR=%{buildroot} PREFIX=%{_prefix} PYTHON=%{__python3}
 %{_mandir}/man1/%{name}.1*
 
 %changelog
+* Tue Dec 29 2026 Steve Meuse (N1JFU) <stevemeuse@users.noreply.github.com> - 1.16.0-1
+- Callsign lookup window (View > Callsign lookup window), in place of the QRZ.com details window: shows what any of the lookup sources returned for the station (name, address, licence, bearing, distance and more), so it now works without a QRZ.com account. When several sources were asked, their details are combined.
+- HamDB.org is a new callsign lookup source for US, Canadian, German and some other callsigns: free, no account. Turn it on in Setup > Callsign lookup.
+- New "Look up first in" choice in Setup > Callsign lookup: ask QRZ.com, HamQTH, Callook.info or HamDB.org first. The others are still tried when it has no grid square.
+- With the callsign lookup window open, QRZ.com (if set up) is still asked for its photo and details when another source answers first; the antenna doesn't wait for it.
+
 * Wed Dec 23 2026 Steve Meuse (N1JFU) <stevemeuse@users.noreply.github.com> - 1.15.0-1
 - The status bar shows the planetary Kp index (e.g. Kp = 2.67) while View > Aurora is on: gray when quiet (0-2), gold when unsettled (3-4), light red for a minor storm (5) and dark red from 6 up. It's NOAA's live estimate, refreshed every 5 minutes; hover it for the time.
 

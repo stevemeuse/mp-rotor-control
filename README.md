@@ -46,10 +46,10 @@ It can also highlight the map based on WSJT/JTDX UDP broadcast packets:
 - **Click to turn:** left-click a place to point at it, or right-click for short or long path
 - **Long Path** button: reverses the antenna 180°, with the original short path still shown
 - **Bearing, grid-square and callsign entry**, plus up to 8 **preset headings** (Alt+1 … Alt+8)
-- **Callsign lookup:** QRZ.com (XML subscription), HamQTH, Callook.info (US), CALL3.TXT, or
-  at least the country from cty.dat, with passwords kept in the system keyring
-- **QRZ.com details window:** photo, name, address, zones, QSL info and every other field
-  QRZ returns for the station you looked up
+- **Callsign lookup:** QRZ.com (XML subscription), HamQTH, Callook.info (US), HamDB.org,
+  CALL3.TXT, or at least the country from cty.dat, with passwords kept in the system keyring
+- **Callsign lookup window:** photo, name, address, licence, zones, QSL info and whatever else
+  the lookup sources return for the station
 - **Live rotor heading** with the antenna's beamwidth drawn around it
 - **Grey line:** day/night shading with the sunrise/sunset line and the sun's position
 - **Aurora:** NOAA's live aurora forecast shaded on the map, with the Kp index
@@ -304,9 +304,9 @@ License: GPL-3.0-or-later (required by PyQt6). Map data: public domain (see `map
 | `rotor_control/mapview.py` | World view: azimuthal-equidistant map |
 | `rotor_control/regionview.py` | Regional views with Maidenhead grid and great-circle paths |
 | `rotor_control/compactview.py` | Compact view: compass rose, preset grid and buttons, no map |
-| `rotor_control/callsign.py` | Callsign lookup: QRZ.com, HamQTH, Callook.info, CALL3.TXT, cty.dat |
+| `rotor_control/callsign.py` | Callsign lookup: QRZ.com, HamQTH, Callook.info, HamDB.org, CALL3.TXT, cty.dat |
 | `rotor_control/credentials.py` | Lookup passwords in the system keyring (or for the session); vendored from mp-common |
-| `rotor_control/qrzwindow.py` | QRZ.com details window (photo and every field) |
+| `rotor_control/lookupwindow.py` | Callsign lookup window (photo and every field) |
 | `rotor_control/theme.py` | View ▸ Theme: System / Light / Dark, title bars *(from mp-common)* |
 | `rotor_control/style.py` | The MP series palette and panel widgets *(from mp-common)* |
 | `rotor_control/settings_base.py` | Settings load / save *(from mp-common)* |

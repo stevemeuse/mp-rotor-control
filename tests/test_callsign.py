@@ -1,6 +1,9 @@
 import unittest
 
+from PyQt6.QtCore import QCoreApplication, QEventLoop, QTimer
+
 from rotor_control import callsign as cs
+from rotor_control.settings import Settings
 
 QRZ_LOGIN = b"""<?xml version="1.0" encoding="utf-8" ?>
 <QRZDatabase version="1.36" xmlns="http://xmldata.qrz.com">
@@ -42,6 +45,15 @@ HAMQTH_NOT_FOUND = b"""<?xml version="1.0"?>
 CALLOOK = b"""{"status": "VALID", "current": {"callsign": "W1AW"}, "name": "ARRL HQ OPERATORS CLUB",
  "address": {"line1": "225 MAIN ST", "line2": "NEWINGTON, CT 06111"},
  "location": {"latitude": "41.714707", "longitude": "-72.728411", "gridsquare": "FN31pr"}}"""
+
+HAMDB = b"""{"hamdb":{"version":"1","callsign":{"call":"VE3XYZ","class":"","expires":"","status":"",
+ "grid":"FN25dj","lat":"45.4","lon":"-75.7","fname":"Alex Q.","mi":"","name":"Sample",
+ "suffix":"","addr1":"1 Example St","addr2":"Ottawa","state":"ON","zip":"K1A0A1","country":"Canada"},
+ "messages":{"status":"OK"}}}"""
+
+HAMDB_NOT_FOUND = b"""{"hamdb":{"version":"1","callsign":{"call":"NOT_FOUND","grid":"NOT_FOUND",
+ "lat":"NOT_FOUND","lon":"NOT_FOUND","fname":"NOT_FOUND","name":"NOT_FOUND","addr2":"NOT_FOUND",
+ "state":"NOT_FOUND","country":"NOT_FOUND"},"messages":{"status":"NOT_FOUND"}}}"""
 
 CTY = """Fed. Rep. of Germany:     14:  28:  EU:   51.00:   -10.00:    -1.0:  DL:
     DA,DB,DC,DD,DE,DF,DG,DH,DI,DJ,DK,DL,DM,DN,DO,DP,DQ,DR,Y2,=DA0BHV/LGT;
@@ -108,6 +120,112 @@ class ParserTests(unittest.TestCase):
         self.assertEqual((info.call, info.grid, info.qth), ("W1AW", "FN31pr", "NEWINGTON, CT"))
         self.assertIsNone(cs.parse_callook(b'{"status": "INVALID"}'))
 
+    def test_hamdb(self):
+        info = cs.parse_hamdb(HAMDB)
+        self.assertEqual((info.call, info.grid, info.name, info.qth, info.country, info.source),
+                         ("VE3XYZ", "FN25dj", "Alex Q. Sample", "Ottawa, ON", "Canada", "HamDB.org"))
+        self.assertIsNone(cs.parse_hamdb(HAMDB_NOT_FOUND))
+        self.assertIsNone(cs.parse_hamdb(b"[]"))
+
+
+class HamdbLookupTests(unittest.TestCase):
+    def run_lookup(self, call, replies, **sources):
+        """Look `call` up with canned replies ({part of the URL: body}); -> (URLs, info, notes)."""
+        app = QCoreApplication.instance() or QCoreApplication([])  # noqa: F841
+        lk = cs.CallsignLookup(lambda *a: None)
+        lk.sources = cs.Sources(use_cty=False, **sources)
+        urls, got = [], []
+
+        def get(url, job, name, handle):
+            urls.append(url.toString())
+            handle(next(body for part, body in replies.items() if part in urls[-1]))
+        lk._get = get
+        loop = QEventLoop()
+        lk.finished.connect(lambda rid, info, notes: (got.append((info, notes)), loop.quit()))
+        lk.lookup(call)
+        QTimer.singleShot(2000, loop.quit)
+        loop.exec()
+        return urls, *got[0]
+
+    def test_off_by_default(self):
+        self.assertFalse(cs.Sources().use_hamdb)
+        self.assertFalse(Settings().use_hamdb)
+        self.assertEqual(self.run_lookup("VE3XYZ", {})[0], [])
+
+    def test_looks_up_the_home_call(self):
+        urls, info, _ = self.run_lookup("VE3XYZ/P", {"hamdb": HAMDB}, use_hamdb=True)
+        self.assertEqual(urls, ["https://api.hamdb.org/v1/VE3XYZ/json/mp-rotor-control"])
+        self.assertEqual(info.grid, "FN25dj")
+
+    def test_only_asked_when_callook_does_not_know(self):
+        urls, info, _ = self.run_lookup("W1AW", {"callook": CALLOOK}, use_hamdb=True)
+        self.assertEqual((len(urls), info.source), (1, "Callook.info"))
+        urls, info, notes = self.run_lookup(
+            "W1AW", {"callook": b'{"status": "INVALID"}', "hamdb": HAMDB_NOT_FOUND}, use_hamdb=True)
+        self.assertEqual((len(urls), info), (2, None))
+        self.assertIn("HamDB.org: not found", notes)
+
+
+class FirstSourceTests(unittest.TestCase):
+    """Sources.first, and the QRZ.com record when another source answers first."""
+
+    def run_lookup(self, replies, qrz_details=False, **sources):
+        """-> the events in order: ("ask", source), ("rec", source, call, error) and
+        ("found", source, pending)."""
+        app = QCoreApplication.instance() or QCoreApplication([])  # noqa: F841
+        lk = cs.CallsignLookup(lambda *a: "secret")
+        lk._keys["qrz"] = "key"
+        lk.sources = cs.Sources(qrz_user="me", use_cty=False, use_hamdb=True, **sources)
+        events = []
+
+        def get(url, job, name, handle):
+            events.append(("ask", name))
+            body = replies[name]
+            if body is None:
+                lk._fail(job, name, "timed out")
+            else:
+                handle(body)
+        lk._get = get
+        lk.finished.connect(lambda rid, info, notes: events.append(
+            ("found", info and info.source, lk.qrz_pending(rid))))
+        lk.record.connect(lambda rid, source, rec, err: events.append(
+            ("rec", source, rec and rec["call"], err)))
+        loop = QEventLoop()
+        lk.lookup("W1AW", qrz_details=qrz_details)
+        QTimer.singleShot(50, loop.quit)
+        loop.exec()
+        return events
+
+    def test_usual_order(self):
+        self.assertEqual(self.run_lookup({"QRZ.com": QRZ_SUBSCRIBER}, qrz_details=True),
+                         [("ask", "QRZ.com"), ("rec", "QRZ.com", "AA7BQ", ""), ("found", "QRZ.com", False)])
+
+    def test_chosen_source_goes_first(self):
+        self.assertEqual(self.run_lookup({"HamDB.org": HAMDB}, first="hamdb"),
+                         [("ask", "HamDB.org"), ("rec", "HamDB.org", "VE3XYZ", ""),
+                          ("found", "HamDB.org", False)])
+
+    def test_the_others_follow_in_order(self):
+        events = self.run_lookup({"HamDB.org": HAMDB_NOT_FOUND, "QRZ.com": QRZ_NON_SUBSCRIBER,
+                                  "Callook.info": CALLOOK}, first="hamdb", qrz_details=True)
+        self.assertEqual([e[1] for e in events if e[0] == "ask"], ["HamDB.org", "QRZ.com", "Callook.info"])
+        self.assertEqual(events[-1], ("found", "Callook.info", False))
+
+    def test_a_source_that_is_off_is_not_used(self):
+        events = self.run_lookup({"QRZ.com": QRZ_SUBSCRIBER}, first="hamqth")
+        self.assertEqual(events[0], ("ask", "QRZ.com"))
+
+    def test_qrz_details_follow_the_answer(self):
+        self.assertEqual(self.run_lookup({"HamDB.org": HAMDB, "QRZ.com": QRZ_SUBSCRIBER},
+                                         first="hamdb", qrz_details=True),
+                         [("ask", "HamDB.org"), ("rec", "HamDB.org", "VE3XYZ", ""),
+                          ("found", "HamDB.org", True), ("ask", "QRZ.com"), ("rec", "QRZ.com", "AA7BQ", "")])
+
+    def test_qrz_details_report_a_network_error(self):
+        events = self.run_lookup({"HamDB.org": HAMDB, "QRZ.com": None}, first="hamdb", qrz_details=True)
+        self.assertEqual(events[-1], ("rec", "QRZ.com", None, "timed out"))
+        self.assertEqual(sum(e[0] == "found" for e in events), 1)
+
 
 class QrzRecordTests(unittest.TestCase):
     def test_record_has_every_field_and_the_subscription(self):
@@ -116,6 +234,43 @@ class QrzRecordTests(unittest.TestCase):
         self.assertEqual(rec["_subexp"], "")
         self.assertEqual(cs.qrz_record(QRZ_NON_SUBSCRIBER)["_subexp"], "non-subscriber")
         self.assertIsNone(cs.qrz_record(QRZ_ERROR))
+
+
+class OtherRecordTests(unittest.TestCase):
+    """The other services' replies under QRZ.com's field names."""
+
+    def test_hamdb(self):
+        rec = cs.hamdb_record(HAMDB)
+        self.assertEqual((rec["name"], rec["addr1"], rec["zip"], rec["grid"]),
+                         ("Alex Q. Sample", "1 Example St", "K1A0A1", "FN25dj"))
+        self.assertNotIn("expdate", rec)
+        us = HAMDB.replace(b"Canada", b"United States").replace(b'"class":""', b'"class":"G"')
+        us = us.replace(b'"status":""', b'"status":"A"').replace(b'"expires":""', b'"expires":"02/26/2031"')
+        rec = cs.hamdb_record(us)
+        self.assertEqual((rec["class"], rec["status"], rec["expdate"]), ("General", "Active", "2031-02-26"))
+        self.assertIsNone(cs.hamdb_record(HAMDB_NOT_FOUND))
+
+    def test_callook(self):
+        rec = cs.callook_record(CALLOOK)
+        self.assertEqual((rec["addr1"], rec["addr2"], rec["state"], rec["zip"]),
+                         ("225 MAIN ST", "NEWINGTON", "CT", "06111"))
+        self.assertIsNone(cs.callook_record(b'{"status": "INVALID"}'))
+
+    def test_hamqth(self):
+        rec = cs.hamqth_record(HAMQTH)
+        self.assertEqual((rec["call"], rec["name_fmt"], rec["addr2"], rec["grid"]),
+                         ("OK7MT", "Petr", "Neratovice", "JO70fh"))
+        ahead = HAMQTH.replace(
+            b"</search>", b"<utc_offset>-1</utc_offset><lotw>?</lotw><eqsl>Y</eqsl></search>")
+        rec = cs.hamqth_record(ahead)
+        self.assertEqual((rec["gmtoffset"], rec["eqsl"]), ("+1", "1"))
+        self.assertNotIn("lotw", rec)
+        self.assertIsNone(cs.hamqth_record(HAMQTH_NOT_FOUND))
+
+    def test_a_country_is_not_a_grid_square(self):
+        rec = cs.info_record(cs.CtyDat(CTY).lookup("DL1ABC"))
+        self.assertEqual((rec["country"], rec["geoloc"]), ("Fed. Rep. of Germany", "dxcc"))
+        self.assertNotIn("grid", rec)
 
 
 class FileTests(unittest.TestCase):
@@ -147,7 +302,6 @@ class NonInteractiveLookupTests(unittest.TestCase):
     def test_wsjtx_lookups_never_ask_for_a_password(self):
         import os
         os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
-        from PyQt6.QtCore import QCoreApplication, QEventLoop, QTimer
         app = QCoreApplication.instance() or QCoreApplication([])  # noqa: F841
         asked = []
         lk = cs.CallsignLookup(lambda service, user, interactive: asked.append(interactive) or None)

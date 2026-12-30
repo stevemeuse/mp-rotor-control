@@ -1,10 +1,11 @@
-"""View ▸ QRZ.com details window: everything QRZ.com returned for the last callsign looked
-up, photo included, in the same dark style as the maps."""
+"""View ▸ Callsign lookup window: everything the lookup sources returned for the last
+callsign looked up, photo included, in the same dark style as the maps."""
 
 from __future__ import annotations
 
 import html
 import math
+import re
 
 from PyQt6.QtCore import QRectF, Qt, QUrl, pyqtSignal
 from PyQt6.QtGui import QColor, QFont, QImage, QPainter, QPainterPath, QPixmap
@@ -14,16 +15,19 @@ from PyQt6.QtWidgets import QFrame, QGridLayout, QHBoxLayout, QLabel, QScrollAre
 from . import geo
 from .basemap import DIM_TEXT, TARGET_COLOR, TEXT_COLOR
 from .style import BG_COLOR
-from .callsign import AGENT, TIMEOUT_MS
+from .callsign import AGENT, TIMEOUT_MS, merge_records
 
 PHOTO_SIZE = 240
-QRZ_PAGE = "https://www.qrz.com/db/{call}"
+TITLE = "Callsign lookup"
+#: a station's page on each service that has one; QRZ.com's is always offered
+_PAGES = {"QRZ.com": "https://www.qrz.com/db/{call}", "HamQTH": "https://www.hamqth.com/{call}",
+          "Callook.info": "https://callook.info/{call}", "HamDB.org": "https://hamdb.org/{call}"}
 
 _BOX_STYLE = ("QFrame#card { background: rgba(16, 22, 28, 200); border: 1px solid rgba(255, 255, 255, 60);"
               " border-radius: 6px; }")
 _LINK_STYLE = f"color: {TARGET_COLOR.name()};"
 
-#: where QRZ.com got the coordinates ("geoloc")
+#: where the source got the coordinates ("geoloc")
 _GEOLOC = {"user": "set by the operator", "geocode": "from the address", "grid": "from the grid square",
            "zip": "from the ZIP code", "state": "from the state", "dxcc": "from the country",
            "none": "unknown"}
@@ -33,23 +37,31 @@ def _yes_no(v: str) -> str:
     return {"1": "Yes", "0": "No"}.get(v, v)
 
 
+def _web_url(url: str) -> str:
+    """A web address as a station typed it, with https:// if it has no scheme; "" if not http(s)."""
+    url = url.strip()
+    if url and not re.match(r"[a-zA-Z][a-zA-Z0-9+.-]*:(?!\d)", url):
+        url = "https://" + url
+    return url if url.lower().startswith(("http://", "https://")) else ""
+
+
 def _link(url: str, text: str | None = None) -> str:
     return (f'<a style="{_LINK_STYLE} text-decoration: none;" href="{html.escape(url)}">'
             f"{html.escape(text or url)}</a>")
 
 
-class QrzWindow(QWidget):
-    """One window, reused: show_lookup() while asking, then show_record()."""
+class LookupWindow(QWidget):
+    """One window, reused: show_lookup() while asking, then show_results()."""
 
     #: the user closed the window (the app turns the View menu option off)
     closed = pyqtSignal()
 
     def __init__(self, parent=None):
         super().__init__(parent, Qt.WindowType.Window)
-        self.setWindowTitle("QRZ.com")
+        self.setWindowTitle(TITLE)
         self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)  # don't take focus from the map
         self.resize(640, 560)
-        self.setStyleSheet(f"QrzWindow, QScrollArea, QWidget#page {{ background: {BG_COLOR.name()}; }}"
+        self.setStyleSheet(f"LookupWindow, QScrollArea, QWidget#page {{ background: {BG_COLOR.name()}; }}"
                            f"QLabel {{ color: {TEXT_COLOR.name()}; background: transparent; }}" + _BOX_STYLE)
         self._net = QNetworkAccessManager(self)
         self._net.finished.connect(self._image_done)
@@ -112,7 +124,7 @@ class QrzWindow(QWidget):
         self._grid.setSpacing(6)
         self._lay.addLayout(self._grid)
         self._lay.addStretch(1)
-        self.show_message("Look up a callsign in the Call box to see what QRZ.com has on it.")
+        self.show_message("Look up a callsign in the Call box to see what the lookup sources have on it.")
 
     # ------------------------------------------------------------- states
     def _clear(self):
@@ -133,21 +145,29 @@ class QrzWindow(QWidget):
         self._clear()
         self.call.setText(call)
         self.note.setText(text)
-        self.setWindowTitle(f"QRZ.com — {call}" if call else "QRZ.com")
+        self.setWindowTitle(f"{TITLE} — {call}" if call else TITLE)
 
     def show_lookup(self, call: str):
-        self.show_message("Looking up on QRZ.com…", call)
+        self.show_message("Looking up…", call)
 
-    def show_record(self, rec: dict[str, str] | None, error: str = "", call: str = "",
-                    station: tuple[float, float] | None = None, units: str = "km"):
-        """rec: qrz_record() fields; station: our (lat, lon) for the bearing and distance."""
-        if rec is None:
-            self.show_message(f"QRZ.com: {error or 'not found'}", call)
+    def show_results(self, results: list[tuple[str, dict[str, str] | None, str]], call: str = "",
+                     station: tuple[float, float] | None = None, units: str = "km",
+                     notes: str = "", pending: bool = False):
+        """results: (source, record or None, error) from each source asked, in order; station:
+        our (lat, lon) for the bearing and distance; notes: why, if there are no results at
+        all; pending: QRZ.com is still to answer."""
+        sources = [source for source, rec, _ in results if rec]
+        # a source that merely doesn't know the call matters only if none does
+        errors = [f"{source}: {error}" for source, rec, error in results if not rec
+                  and not (sources and re.match(r"(callsign )?not found", error, re.IGNORECASE))]
+        if not sources:
+            self.show_message("\n".join(errors) or notes or "Not found", call)
             return
+        rec = merge_records([rec for _, rec, _ in results if rec])
         self._clear()
         g = rec.get
         call = g("call", call).upper()
-        self.setWindowTitle(f"QRZ.com — {call}")
+        self.setWindowTitle(f"{TITLE} — {call}")
         self.call.setText(call)
         # name_fmt already has the nickname in it: First "Nick" Last
         nick = f'"{g("nickname")}"' if g("nickname") else ""
@@ -157,15 +177,21 @@ class QrzWindow(QWidget):
         town = " ".join(x for x in parts if x)
         lines = [x for x in (g("attn"), g("addr1"), town.strip(" ,"), g("country")) if x]
         self.address.setText("\n".join(lines))
-        links = [_link(QRZ_PAGE.format(call=QUrl.toPercentEncoding(call).data().decode()), "QRZ.com page")]
+        quoted = QUrl.toPercentEncoding(call).data().decode()
+        links = [_link(page.format(call=quoted), f"{source} page") for source, page in _PAGES.items()
+                 if source == "QRZ.com" or source in sources]
         if g("email"):
             links.append(_link(f"mailto:{g('email')}", g("email")))
-        if g("url"):
-            links.append(_link(g("url"), "Website"))
+        if _web_url(g("url", "")):
+            links.append(_link(_web_url(g("url")), "Website"))
         self.links.setText("&nbsp;&nbsp;·&nbsp;&nbsp;".join(links))
+        notes_shown = ["From " + ", ".join(sources)] + errors
         if g("_subexp") == "non-subscriber":
-            self.note.setText("This QRZ.com account has no XML subscription, so QRZ gives only the "
-                              "name and country: no grid square, photo or other details.")
+            notes_shown.append("This QRZ.com account has no XML subscription, so QRZ gives only the "
+                               "name and country: no grid square, photo or other details.")
+        if pending:
+            notes_shown.append("Asking QRZ.com for more…")
+        self.note.setText("\n".join(notes_shown))
 
         cards: list[tuple[str, str]] = []
         lat, lon = _num(g("lat")), _num(g("lon"))
@@ -184,7 +210,9 @@ class QrzWindow(QWidget):
             cards.append(("Location", where + (f"  ({src})" if src else "")))
         for label, key in (("County", "county"), ("DXCC", "dxcc"), ("CQ zone", "cqzone"),
                            ("ITU zone", "ituzone"), ("IOTA", "iota"), ("Licence class", "class"),
+                           ("Licence status", "status"),
                            ("Licence codes", "codes"), ("Licensed", "efdate"), ("Expires", "expdate"),
+                           ("Trustee", "trustee"),
                            ("Previous call", "p_call"), ("Aliases", "aliases"), ("QSL manager", "qslmgr"),
                            ("Time zone", "timezone"), ("UTC offset", "gmtoffset"), ("Born", "born"),
                            ("Profile views", "u_views"), ("Updated", "moddate")):
@@ -199,15 +227,15 @@ class QrzWindow(QWidget):
         for col in range(3):
             self._grid.setColumnStretch(col, 1)
 
-        if g("image"):
+        if _web_url(g("image", "")):
             self.photo.setText("Loading photo…")
-            self._image_url = g("image")
+            self._image_url = _web_url(g("image"))
             req = QNetworkRequest(QUrl(self._image_url))
             req.setHeader(QNetworkRequest.KnownHeaders.UserAgentHeader, AGENT)
             req.setTransferTimeout(TIMEOUT_MS)
             self._net.get(req)
         else:
-            self._show_default_photo("No photo on QRZ.com")
+            self._show_default_photo("No photo")
 
     # ------------------------------------------------------------- photo
     def _image_done(self, reply: QNetworkReply):
