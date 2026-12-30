@@ -63,13 +63,15 @@ class Settings(SettingsBase):
     wsjtx_group: str = ""             # multicast group to join, "" for plain unicast
     heard_fade_min: int = 15          # heard grid squares fade out over this many minutes
     # --- callsign lookup (passwords are in the system keyring: PASSWORDS, below)
+    lookup_first: str = ""            # "qrz", "hamqth", "callook" or "hamdb"; "" = the usual order
     qrz_user: str = ""                # QRZ.com XML data: "" = not used
     hamqth_user: str = ""             # HamQTH.com: "" = not used
     use_callook: bool = True          # Callook.info for US callsigns (no account)
+    use_hamdb: bool = False           # HamDB.org: US, Canada, Germany... (no account)
     call3_file: str = ""              # a CALL3.TXT to search; "" = not used
     use_cty: bool = True              # last resort: the middle of the callsign's country
-    show_qrz_window: bool = False     # View ▸ QRZ.com details window (needs qrz_user)
-    qrz_window_geometry: str = ""     # base64 saveGeometry() of that window
+    show_lookup_window: bool = False  # View ▸ Callsign lookup window
+    lookup_window_geometry: str = ""  # base64 saveGeometry() of that window
 
     @property
     def preset_slots(self) -> list[tuple[str, float]]:
@@ -121,6 +123,10 @@ class Settings(SettingsBase):
         if not q.contains("theme") and q.contains("appearance"):
             old = str(q.value("appearance"))
             s.theme = old if old in THEMES else "system"
+        # Up to 1.15.0 the callsign lookup window showed only QRZ.com, and was named after it.
+        if not q.contains("show_lookup_window") and q.contains("show_qrz_window"):
+            s.show_lookup_window = str(q.value("show_qrz_window")).lower() in ("1", "true", "yes")
+            s.lookup_window_geometry = str(q.value("qrz_window_geometry") or "")
         return s
 
 

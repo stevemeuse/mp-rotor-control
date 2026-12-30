@@ -20,6 +20,16 @@
   <launchable type="desktop-id">mp-rotor-control.desktop</launchable>
   <categories><category>HamRadio</category></categories>
   <releases>
+    <release version="1.16.0" date="2026-12-29">
+      <description>
+        <ul>
+          <li>Callsign lookup window (View &gt; Callsign lookup window), in place of the QRZ.com details window: shows what any of the lookup sources returned for the station (name, address, licence, bearing, distance and more), so it now works without a QRZ.com account. When several sources were asked, their details are combined.</li>
+          <li>HamDB.org is a new callsign lookup source for US, Canadian, German and some other callsigns: free, no account. Turn it on in Setup &gt; Callsign lookup.</li>
+          <li>New "Look up first in" choice in Setup &gt; Callsign lookup: ask QRZ.com, HamQTH, Callook.info or HamDB.org first. The others are still tried when it has no grid square.</li>
+          <li>With the callsign lookup window open, QRZ.com (if set up) is still asked for its photo and details when another source answers first; the antenna doesn't wait for it.</li>
+        </ul>
+      </description>
+    </release>
     <release version="1.15.0" date="2026-12-23">
       <description>
         <ul>

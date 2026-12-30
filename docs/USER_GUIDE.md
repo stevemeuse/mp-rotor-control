@@ -112,11 +112,16 @@ and the first that knows the grid square wins:
 | **QRZ.com** | QRZ username and password | Grid squares only with an **XML Logbook Data** subscription. Without one, QRZ gives the name and country, and the sources below are tried for the grid. The Logbook API key is a different thing and doesn't work here. |
 | **HamQTH.com** | A free hamqth.com account | Worldwide. The grid square is there when the operator entered one, or worked out from their coordinates. |
 | **Callook.info** | Nothing | US callsigns only (FCC data). The grid comes from the licence address, which may not be where the station is. |
+| **HamDB.org** | Nothing; tick it in Setup | US, Canadian, German and some other callsigns. Off to start with. The grid comes from the licence address, as with Callook.info. |
 | **CALL3.TXT** | The file | An offline `CALL,GRID` list. JTDX and older WSJT versions use one; **Use JTDX / WSJT-X copy** finds yours. |
 | **Country (cty.dat)** | Nothing | Last resort: the DXCC country from the prefix. The antenna points at the **middle of the country**, the status bar says *country only*, and the Grid box is left empty. Close enough for DX on a wide beam, but not for a big country close by. |
 
-**Without a QRZ subscription**, a free HamQTH account plus Callook.info, CALL3.TXT and the
-country fallback cover most stations.
+**Look up first in** moves one source to the front, e.g. HamDB.org ahead of QRZ.com. The
+others are still tried, in the order above, when it has no grid square. Choosing
+Callook.info or HamDB.org turns it on; QRZ.com and HamQTH need a username first.
+
+**Without a QRZ subscription**, a free HamQTH account plus Callook.info, HamDB.org,
+CALL3.TXT and the country fallback cover most stations.
 
 **Passwords** are kept in the system keyring: GNOME Keyring or KWallet on Linux, the
 Keychain on macOS, the Credential Manager on Windows. They are never written to the
@@ -133,25 +138,30 @@ background. **Update now** in Setup fetches it at once.
 With **A** (automatic positioning) on, a station selected in WSJT-X or JTDX without a grid
 square is looked up the same way.
 
-### QRZ.com details window
+### Callsign lookup window
 
-With QRZ.com set up, **View ▸ QRZ.com details window** opens a second window in the same
-dark style. After each callsign lookup it shows everything QRZ.com returned:
+**View ▸ Callsign lookup window** opens a second window in the same dark style. After each
+callsign lookup it shows everything the sources returned, whichever of them you use:
 
-* the operator's **photo**, the callsign, name and nickname, and the address
-* links to the station's **QRZ.com page**, its email address and its website
+* the callsign, name and address, and the operator's **photo** (QRZ.com and HamQTH)
+* links to the station's page on each service that knew it, its email address and its website
 * the grid square, **bearing** (and long path) and **distance** from you, and the
-  coordinates with where QRZ got them (set by the operator, from the address, …)
-* county, DXCC entity, CQ and ITU zones, IOTA, licence class and dates, previous call
-  and aliases, QSL manager, **LoTW / eQSL / paper QSL**, time zone, and more. Only the
-  fields QRZ has are shown.
+  coordinates, with where they came from if the source says (set by the operator, from the
+  address, …)
+* licence class, status and dates, county, DXCC entity, CQ and ITU zones, IOTA, previous
+  call and aliases, club trustee, QSL manager, **LoTW / eQSL / paper QSL**, time zone, and
+  more. Only the fields a source has are shown; QRZ.com with a subscription has the most.
+
+A line under the links says which sources it came from. When more than one was asked, the
+first to know something wins and the later ones fill the gaps. With QRZ.com set up, it is
+asked for its details even when another source gave the grid square; the antenna doesn't
+wait for that.
 
 The window opens with the first callsign lookup after you turn the option on (or after
 the program starts), never empty. It is one window, updated by each lookup, and it doesn't
-take the keyboard focus from the main window. Close it, or untick the option, to turn it off. Its size and position are
-remembered. Without a QRZ.com XML subscription, QRZ gives only the name and country, and
-the window says so. The option is greyed out until a QRZ.com username is set in
-**Main ▸ Setup… ▸ Callsign lookup**.
+take the keyboard focus from the main window. Close it, or untick the option, to turn it
+off. Its size and position are remembered. Without a QRZ.com XML subscription, QRZ gives
+only the name and country, and the window says so.
 
 ## Preset headings
 
@@ -230,7 +240,7 @@ as if you had clicked the map. Typing a call and grid into WSJT-X, or pressing i
   on, or off, the next time you start the program.
 * The antenna only turns when the selection **changes**.
 * With a callsign lookup set up (see [Callsign lookup](#callsign-lookup)), each selected
-  station is **looked up first**, which also fills the QRZ.com window. The antenna turns
+  station is **looked up first**, which also fills the callsign lookup window. The antenna turns
   once the answer is in:
   * a lookup grid inside the square WSJT-X reports is used, since it is usually more
     precise than FT8's 4 characters;
@@ -240,10 +250,10 @@ as if you had clicked the map. Typing a call and grid into WSJT-X, or pressing i
     points at the middle of the station's country.
   WSJT-X often sends the call first and the grid a moment later; the antenna still turns
   only once.
-* With A **off** and the QRZ.com window on, a station selected in WSJT-X or JTDX is still
-  looked up, so the QRZ.com window shows it, but the antenna stays put.
+* With A **off** and the callsign lookup window on, a station selected in WSJT-X or JTDX is still
+  looked up, so the callsign lookup window shows it, but the antenna stays put.
 * Lookups started by WSJT-X never ask for a password. A service whose password isn't saved
-  is skipped, and the status bar and QRZ.com window say so. Look up any call in the
+  is skipped, and the status bar and callsign lookup window say so. Look up any call in the
   **Call** box once to enter it for the session, or install `python3-keyring` to keep it.
 * Grids from FT8 and FT4 are 4 characters (about 150 × 110 km), which is plenty for DX
   but can be several degrees out for nearby stations.

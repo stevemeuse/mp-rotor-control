@@ -18,7 +18,7 @@ from . import __author__, __url__, __version__, aurora, callsign, credentials, g
 from .helpmenu import show_about, show_user_guide
 from .mapview import WorldView
 from .compactview import CompactView
-from .qrzwindow import QrzWindow
+from .lookupwindow import LookupWindow
 from .controlpanel import BearingEdit, ControlPanel
 from .regions import REGIONS
 from .regionview import RegionView
@@ -177,12 +177,14 @@ class MainWindow(QMainWindow):
         self.callsigns = callsign.CallsignLookup(self._password_for, self)
         self.callsigns.finished.connect(self._on_call_found)
         self.callsigns.loginFailed.connect(self._on_lookup_login_failed)
-        self.callsigns.qrzRecord.connect(self._on_qrz_record)
-        self.qrz_window = QrzWindow(self)
-        self.qrz_window.closed.connect(lambda: self.act_qrz_window.setChecked(False))
-        self._qrz_last: tuple[dict | None, str, str] | None = None   # (record, error, call)
-        self._qrz_seen = False          # the current lookup got an answer from QRZ.com
-        self._qrz_geometry_restored = False
+        self.callsigns.record.connect(self._on_lookup_record)
+        self.lookup_window = LookupWindow(self)
+        self.lookup_window.closed.connect(lambda: self.act_lookup_window.setChecked(False))
+        self._lookup_results: list[tuple[str, dict | None, str]] = []   # (source, record, error)
+        self._lookup_notes = ""
+        self._lookup_answered = False   # those are of a finished lookup, fit to show
+        self._lookup_geometry_restored = False
+        self._call_name = ""            # the callsign last looked up
         self._call_rid = 0              # the lookup whose answer we're waiting for
         #: the WSJT-X / JTDX selection being followed (A on): call, grid, client, lookup id,
         #: and the lookup's answer once it's in (None until then)
@@ -234,7 +236,7 @@ class MainWindow(QMainWindow):
 
         self._restore_session()
         self.set_theme(self.settings.theme)
-        # the QRZ.com window, if on, waits for the first callsign lookup to open
+        # the callsign lookup window, if on, waits for the first callsign lookup to open
 
         if not self.settings.grid:
             QTimer.singleShot(300, self.open_setup)
@@ -293,9 +295,8 @@ class MainWindow(QMainWindow):
         self._toggle_action(view, "&Tropo (VHF/UHF ducting forecast)", "show_tropo", self._apply_tropo)
         self._toggle_action(view, "S&un", "show_sun", lambda on: [v.set_show_sun(on) for v in self.views])
         self._toggle_action(view, "Moo&n (azimuth, Point at Moon, Track Moon)", "show_moon", self._apply_moon)
-        self.act_qrz_window = self._toggle_action(view, "&QRZ.com details window (callsign lookups)",
-                                                  "show_qrz_window", self._apply_qrz_window)
-        self._update_qrz_action()
+        self.act_lookup_window = self._toggle_action(view, "&Callsign lookup window",
+                                                  "show_lookup_window", self._apply_lookup_window)
         pos_menu = view.addMenu("Controls &position")
         self.position_group = QActionGroup(self)
         for key, text in CONTROL_POSITIONS:
@@ -584,9 +585,8 @@ class MainWindow(QMainWindow):
         self._apply_presets()
         self._apply_wsjtx()
         self._apply_lookup_sources()
-        self._update_qrz_action()
-        if self._qrz_window_on() and not self.qrz_window.isVisible():
-            self._apply_qrz_window(True, announce=False)
+        if self._lookup_window_on() and not self.lookup_window.isVisible():
+            self._apply_lookup_window(True, announce=False)
         for v in self.views:
             v.set_units(self.settings.units)
         self._apply_beamwidth()
@@ -1041,7 +1041,8 @@ class MainWindow(QMainWindow):
         s = self.settings
         self.callsigns.sources = callsign.Sources(
             qrz_user=s.qrz_user.strip(), hamqth_user=s.hamqth_user.strip(), use_callook=s.use_callook,
-            call3_file=s.call3_file.strip(), use_cty=s.use_cty)
+            use_hamdb=s.use_hamdb, call3_file=s.call3_file.strip(), use_cty=s.use_cty,
+            first=s.lookup_first)
         # the username or password may have changed: log in afresh next time
         self.callsigns.forget_session("qrz")
         self.callsigns.forget_session("hamqth")
@@ -1054,13 +1055,14 @@ class MainWindow(QMainWindow):
 
     def _lookup_configured(self) -> bool:
         src = self.callsigns.sources
-        return bool(src.qrz_user or src.hamqth_user or src.use_callook or src.call3_file or src.use_cty)
+        return bool(src.qrz_user or src.hamqth_user or src.use_callook or src.use_hamdb
+                    or src.call3_file or src.use_cty)
 
     def turn_to_call(self, call: str | None = None, via: str = "", interactive: bool = True,
                      turn: bool = True) -> bool:
         """The Call box (Enter or Turn), or a WSJT-X selection: look the callsign up, then
         turn to its grid square (unless `turn` is off: a WSJT-X selection with A off only
-        fills the QRZ.com window). `via` says who asked, e.g. "(selected in JTDX)". Returns
+        fills the callsign lookup window). `via` says who asked, e.g. "(selected in JTDX)". Returns
         whether a lookup started."""
         call = callsign.normalize_call(self.call_box.text() if call is None else call)
         if not callsign.is_plausible_call(call):
@@ -1077,22 +1079,23 @@ class MainWindow(QMainWindow):
         self._call_turn = turn
         if turn:
             self._dx_looked_up = ""
-        self._qrz_seen = False
-        if self._qrz_window_on():
-            self.qrz_window.show_lookup(call)
-            self._reveal_qrz_window()               # first lookup: the window opens now
+        self._lookup_results = []
+        self._lookup_answered = False
+        if self._lookup_window_on():
+            self.lookup_window.show_lookup(call)
+            self._reveal_lookup_window()               # first lookup: the window opens now
         self.statusBar().showMessage(f"Looking up {call}…", 15000)
-        self._call_rid = self.callsigns.lookup(call, interactive)
+        self._call_name = call
+        self._call_rid = self.callsigns.lookup(call, interactive, qrz_details=self._lookup_window_on())
         return True
 
     def _on_call_found(self, rid: int, info, notes: str):
         if rid != self._call_rid:
             return                                   # an older lookup, since replaced
-        if self._qrz_window_on() and not self._qrz_seen:
-            # QRZ.com never answered (network error, or not asked, e.g. for /MM)
-            why = "; ".join(n for n in notes.split("; ") if n.startswith("QRZ")) or notes
-            self._qrz_last = (None, why.removeprefix("QRZ.com: ") or "no answer", self.call_box.text())
-            self.qrz_window.show_record(*self._qrz_last)
+        self._lookup_notes = notes
+        self._lookup_answered = True
+        if self._lookup_window_on():
+            self._show_results()
         if self._dx is not None and self._dx["rid"] == rid:
             self._dx["info"] = info
             self._dx["notes"] = notes
@@ -1120,56 +1123,50 @@ class MainWindow(QMainWindow):
         else:
             self._aim_at_grid(info.grid, info.describe() + via)
 
-    # ------------------------------------------------- QRZ.com details window
-    def _qrz_window_on(self) -> bool:
-        return self.settings.show_qrz_window and bool(self.settings.qrz_user.strip())
+    # ------------------------------------------------ callsign lookup window
+    def _lookup_window_on(self) -> bool:
+        return self.settings.show_lookup_window
 
-    def _update_qrz_action(self):
-        """The View option needs a QRZ.com username; without one it is greyed out (and off)."""
-        has = bool(self.settings.qrz_user.strip())
-        self.act_qrz_window.setEnabled(has)
-        self.act_qrz_window.setToolTip(
-            "" if has else "Set up QRZ.com in Main ▸ Setup… ▸ Callsign lookup first")
-        if not has:
-            self.qrz_window.hide()
-
-    def _apply_qrz_window(self, on: bool, announce: bool = True):
+    def _apply_lookup_window(self, on: bool, announce: bool = True):
         """The View option. Turned on, the window opens only once there is something to show:
         the last lookup's result, else at the next lookup (`announce` says so in the status bar)."""
-        if not (on and self.settings.qrz_user.strip()):
-            self.qrz_window.hide()
+        if not on:
+            self.lookup_window.hide()
             return
-        if self._qrz_last is None:
+        if not self._lookup_answered:
             if announce:
-                self.statusBar().showMessage("The QRZ.com window opens with your next callsign lookup", 8000)
+                self.statusBar().showMessage("The callsign lookup window opens with your next lookup", 8000)
             return
-        self._show_qrz(*self._qrz_last)
-        self._reveal_qrz_window()
+        self._show_results()
+        self._reveal_lookup_window()
 
-    def _reveal_qrz_window(self):
+    def _reveal_lookup_window(self):
         """Show the window (where it was last time, the first time round), without taking focus."""
-        if not self._qrz_geometry_restored:
-            self._qrz_geometry_restored = True
-            if self.settings.qrz_window_geometry:
-                saved = self.settings.qrz_window_geometry.encode("ascii")
-                self.qrz_window.restoreGeometry(QByteArray.fromBase64(saved))
-        if not self.qrz_window.isVisible():
-            self.qrz_window.show()
+        if not self._lookup_geometry_restored:
+            self._lookup_geometry_restored = True
+            if self.settings.lookup_window_geometry:
+                saved = self.settings.lookup_window_geometry.encode("ascii")
+                self.lookup_window.restoreGeometry(QByteArray.fromBase64(saved))
+        if not self.lookup_window.isVisible():
+            self.lookup_window.show()
 
-    def _show_qrz(self, rec, error: str, call: str):
-        self.qrz_window.show_record(rec, error, call, self._station(), self.settings.units)
+    def _show_results(self):
+        self.lookup_window.show_results(self._lookup_results, self._call_name, self._station(),
+                                     self.settings.units, self._lookup_notes,
+                                     pending=self.callsigns.qrz_pending(self._call_rid))
 
-    def _on_qrz_record(self, rid: int, rec, error: str):
+    def _on_lookup_record(self, rid: int, source: str, rec, error: str):
+        """One source's reply. They are shown together when the lookup is done; QRZ.com's may
+        come after that, when another source answered first."""
         if rid != self._call_rid:
             return
-        self._qrz_seen = True
         if error.startswith("skipped"):
             error += (": enter it once by looking up a call in the Call box"
                       + ("" if credentials.keyring_available()
                          else ", and install python3-keyring to keep it between sessions"))
-        self._qrz_last = (rec, error, self.call_box.text())
-        if self._qrz_window_on():
-            self._show_qrz(*self._qrz_last)
+        self._lookup_results.append((source, rec, error))
+        if self._lookup_answered and self._lookup_window_on():
+            self._show_results()
 
     def _password_for(self, service: str, user: str, interactive: bool = True) -> str | None:
         """The password for a lookup service: from the keyring or this session, else ask
@@ -1214,7 +1211,7 @@ class MainWindow(QMainWindow):
     def _on_dx_selected(self, client: str, call: str, grid: str):
         """WSJT-X / JTDX changed its DX Call or DX Grid (a decode was double-clicked).
 
-        The callsign is looked up first (filling the QRZ.com window), and the antenna turns
+        The callsign is looked up first (filling the callsign lookup window), and the antenna turns
         when the answer is in. WSJT-X often sends the call on its own and the grid a moment
         later: a grid arriving for the call being looked up is only noted."""
         if not call:
@@ -1248,9 +1245,9 @@ class MainWindow(QMainWindow):
 
     def _lookup_dx_only(self, client: str, call: str):
         """A WSJT-X / JTDX selection with A off: the antenna stays put, but the callsign is
-        still looked up for the QRZ.com window, if that is on. A grid arriving later for
+        still looked up for the callsign lookup window, if that is on. A grid arriving later for
         the same call changes nothing here."""
-        if not (self._qrz_window_on() and callsign.is_plausible_call(call)):
+        if not (self._lookup_window_on() and callsign.is_plausible_call(call)):
             return
         if call == self._dx_looked_up:
             return
@@ -1400,8 +1397,8 @@ class MainWindow(QMainWindow):
         """Window, zoom, Long Path, Track Moon, the last target and the heard squares."""
         s = self.settings
         s.window_geometry = bytes(self.saveGeometry().toBase64()).decode("ascii")
-        if self._qrz_geometry_restored:
-            s.qrz_window_geometry = bytes(self.qrz_window.saveGeometry().toBase64()).decode("ascii")
+        if self._lookup_geometry_restored:
+            s.lookup_window_geometry = bytes(self.lookup_window.saveGeometry().toBase64()).decode("ascii")
         map_geo = self._map_geometry if self.compact_shown else self.saveGeometry()
         s.map_window_geometry = bytes(map_geo.toBase64()).decode("ascii") if map_geo is not None else ""
         s.view_state_json = json.dumps({k: v.view_state() for k, v in zip(self.view_keys, self.views)})

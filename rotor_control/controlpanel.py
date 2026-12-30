@@ -40,8 +40,8 @@ def call_box(parent=None) -> QLineEdit:
     box.setMaxLength(14)
     box.setValidator(QRegularExpressionValidator(QRegularExpression(r"^[A-Za-z0-9/]{0,14}$"), box))
     box.textEdited.connect(lambda t: box.setText(t.upper()) if t != t.upper() else None)
-    box.setToolTip("Callsign to point at: it is looked up (QRZ.com, HamQTH, Callook.info, CALL3.TXT "
-                   "or its country; see Main ▸ Setup… ▸ Callsign lookup) and the antenna turns to "
+    box.setToolTip("Callsign to point at: it is looked up (QRZ.com, HamQTH, Callook.info, HamDB.org, "
+                   "CALL3.TXT or its country; see Main ▸ Setup… ▸ Callsign lookup) and the antenna turns to "
                    "its grid square. Press Enter to turn. Ctrl+F jumps here.")
     box.setFixedWidth(QFontMetrics(_big_font(box.font())).horizontalAdvance("DL/W1ABC") + 4)
     return box

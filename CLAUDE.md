@@ -29,7 +29,7 @@ packaging and release. This file only adds what is specific to this repo.
 - `geo.py`, `regions.py`, `maps.py`: great-circle maths, region definitions, map files
 - `aurora.py`, `tropo.py`, `grib.py`: NOAA overlays (downloaded with QNetworkAccessManager)
 - `wsjtx.py`: WSJT-X / JTDX / MSHV UDP listener
-- `callsign.py`, `qrzwindow.py`: callsign lookup; passwords in the keyring through
+- `callsign.py`, `lookupwindow.py`: callsign lookup; passwords in the keyring through
   `settings.PASSWORDS` (a `Credentials` from the vendored `credentials.py`)
 - `maps/`: shipped base maps and overlays; `docs/USER_GUIDE.md`: Help ▸ User guide
 

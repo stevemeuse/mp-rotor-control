@@ -249,10 +249,20 @@ class SetupDialog(QDialog):
         lay = QVBoxLayout(page)
         intro = QLabel(
             "Type a callsign in the <b>Call</b> box and press Enter: it is looked up in the sources "
-            "below, in this order, and the antenna turns to its grid square. Use any or all of them; "
+            "below, from the top down, and the antenna turns to its grid square. Use any or all of them; "
             "the first that knows the grid square wins.")
         intro.setWordWrap(True)
         lay.addWidget(intro)
+
+        self.lookup_first = QComboBox()
+        for label, key in (("Automatic (the order below)", ""), ("QRZ.com", "qrz"), ("HamQTH.com", "hamqth"),
+                           ("Callook.info", "callook"), ("HamDB.org", "hamdb")):
+            self.lookup_first.addItem(label, key)
+        self.lookup_first.setToolTip("The others are still tried, in the order below, when this one has no "
+                                     "grid square. QRZ.com and HamQTH.com need a username first.")
+        first = QFormLayout()
+        first.addRow("Look up first in:", self.lookup_first)
+        lay.addLayout(first)
 
         self.lookup_accounts: dict[str, tuple[QLineEdit, QLineEdit]] = {}
         for service, title, note in (
@@ -287,6 +297,16 @@ class SetupDialog(QDialog):
         self.use_callook = QCheckBox("Callook.info for US callsigns (free, no account; FCC licence address)")
         self.use_callook.setChecked(s.use_callook)
         lay.addWidget(self.use_callook)
+        self.use_hamdb = QCheckBox("HamDB.org for US, Canadian, German and some others (free, no account)")
+        self.use_hamdb.setChecked(s.use_hamdb)
+        lay.addWidget(self.use_hamdb)
+        self.lookup_first.setCurrentIndex(max(self.lookup_first.findData(s.lookup_first), 0))
+        self.lookup_first.currentIndexChanged.connect(self._first_source_chosen)
+        for user, _ in self.lookup_accounts.values():
+            user.textChanged.connect(self._update_first_source)
+        for box in (self.use_callook, self.use_hamdb):
+            box.toggled.connect(self._update_first_source)
+        self._update_first_source()
 
         call3 = QGroupBox("CALL3.TXT (offline callsign and grid list)")
         c3 = QHBoxLayout(call3)
@@ -320,6 +340,23 @@ class SetupDialog(QDialog):
         self._show_cty_info()
         lay.addStretch(1)
         return page
+
+    def _first_source_chosen(self):
+        """Choosing Callook.info or HamDB.org to go first turns it on."""
+        box = {"callook": self.use_callook, "hamdb": self.use_hamdb}.get(self.lookup_first.currentData())
+        if box is not None:
+            box.setChecked(True)
+
+    def _update_first_source(self):
+        """An account without a username can't go first; a source turned off no longer does."""
+        for service, (user, _) in self.lookup_accounts.items():
+            item = self.lookup_first.model().item(self.lookup_first.findData(service))
+            item.setEnabled(bool(user.text().strip()))
+        first = self.lookup_first.currentData()
+        on = {"callook": self.use_callook.isChecked(), "hamdb": self.use_hamdb.isChecked()}
+        on.update((service, bool(user.text().strip())) for service, (user, _) in self.lookup_accounts.items())
+        if first and not on[first]:
+            self.lookup_first.setCurrentIndex(0)
 
     def _browse_call3(self):
         start = self.call3_file.text() or str(Path.home())
@@ -507,7 +544,9 @@ class SetupDialog(QDialog):
             setattr(s, f"{service}_user", user.text().strip())
             if user.text().strip() and pw.text():
                 PASSWORDS.set_password(service, user.text().strip(), pw.text())
+        s.lookup_first = self.lookup_first.currentData()
         s.use_callook = self.use_callook.isChecked()
+        s.use_hamdb = self.use_hamdb.isChecked()
         s.call3_file = self.call3_file.text().strip()
         s.use_cty = self.use_cty.isChecked()
         self.accept()
