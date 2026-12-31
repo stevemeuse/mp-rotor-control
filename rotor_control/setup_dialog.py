@@ -5,7 +5,7 @@ from __future__ import annotations
 import time
 from pathlib import Path
 
-from PyQt6.QtCore import QRegularExpression, Qt, QTimer
+from PyQt6.QtCore import QRegularExpression, Qt
 from PyQt6.QtGui import QPalette, QRegularExpressionValidator
 from PyQt6.QtWidgets import (QButtonGroup, QCheckBox, QComboBox, QCompleter, QDialog,
                              QDialogButtonBox, QFileDialog, QFormLayout, QGridLayout, QGroupBox, QHBoxLayout,
@@ -13,6 +13,7 @@ from PyQt6.QtWidgets import (QButtonGroup, QCheckBox, QComboBox, QCompleter, QDi
                              QVBoxLayout, QWidget)
 
 from . import callsign, credentials, geo, hamlib, wsjtx
+from .cty import CTY_URL
 from .serialports import list_serial_ports, user_can_access
 from .settings import BAUD_RATES, MAX_PRESETS, PASSWORDS, PRESET_LABEL_MAX, Settings
 from .theme import THEMES
@@ -329,7 +330,7 @@ class SetupDialog(QDialog):
         self.use_cty = QCheckBox("Otherwise aim at the middle of the callsign's country (cty.dat)")
         self.use_cty.setChecked(s.use_cty)
         self.cty_update = QPushButton("Update now")
-        self.cty_update.setToolTip(f"Download the latest cty.dat from {callsign.CTY_URL}")
+        self.cty_update.setToolTip(f"Download the latest cty.dat from {CTY_URL}")
         self.cty_update.clicked.connect(self._update_cty)
         cty.addWidget(self.use_cty, 1)
         cty.addWidget(self.cty_update)
@@ -337,6 +338,12 @@ class SetupDialog(QDialog):
         self.cty_info = QLabel()
         self.cty_info.setForegroundRole(HINT)
         lay.addWidget(self.cty_info)
+        lookup = getattr(self.parent(), "callsigns", None)
+        self._cty_file = lookup.cty if lookup else None
+        self.cty_update.setEnabled(self._cty_file is not None)
+        if self._cty_file is not None:
+            self._cty_file.updated.connect(self._show_cty_info)
+            self._cty_file.failed.connect(self.cty_info.setText)
         self._show_cty_info()
         lay.addStretch(1)
         return page
@@ -366,7 +373,7 @@ class SetupDialog(QDialog):
             self.call3_file.setText(path)
 
     def _show_cty_info(self):
-        p = callsign.newest_cty()
+        p = self._cty_file.path if self._cty_file else None
         if p is None:
             self.cty_info.setText(
                 "No cty.dat yet: it is downloaded from country-files.com when first needed.")
@@ -375,12 +382,8 @@ class SetupDialog(QDialog):
             self.cty_info.setText(f"Using {p} ({when})")
 
     def _update_cty(self):
-        lookup = getattr(self.parent(), "callsigns", None)
-        if lookup is None:
-            return
-        lookup.refresh_cty(force=True)
         self.cty_info.setText("Downloading cty.dat…")
-        QTimer.singleShot(4000, self._show_cty_info)
+        self._cty_file.refresh(force=True)           # then updated or failed
 
     def _build_wsjtx_page(self) -> QWidget:
         s = self._s

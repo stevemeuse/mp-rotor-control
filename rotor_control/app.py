@@ -1047,7 +1047,7 @@ class MainWindow(QMainWindow):
         self.callsigns.forget_session("qrz")
         self.callsigns.forget_session("hamqth")
         if s.use_cty:
-            self.callsigns.refresh_cty()            # quietly, only if missing or a month old
+            self.callsigns.cty.refresh()            # quietly, only if missing or a month old
 
     def _set_call_error(self, on: bool):
         self.controls.call_field.set_error(on)

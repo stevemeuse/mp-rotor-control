@@ -47,7 +47,8 @@ def wspr(call, grid, freq=14_097_050, snr=-22):
 class ParseTests(unittest.TestCase):
     def test_decode(self):
         m = parse_datagram(decode("CQ K1ABC FN42", snr=-7))
-        self.assertEqual(m, Decode("WSJT-X", True, -7, "~", "CQ K1ABC FN42", False, False))
+        self.assertEqual(m, Decode("WSJT-X", True, -7, "~", "CQ K1ABC FN42", False, False,
+                                   time_ms=43_215_000, delta_time=0.2, delta_hz=1200))
 
     def test_status_and_wspr(self):
         self.assertEqual(parse_datagram(status(14_074_000)), Status("WSJT-X", 14_074_000, "FT8"))

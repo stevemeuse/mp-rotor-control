@@ -1,3 +1,16 @@
+mp-rotor-control (1.16.1) unstable; urgency=medium
+
+  * WSJT-X multicast: groups other than 224.0.0.1 are now also heard when
+    WSJT-X sends them on the loopback interface, its usual setting.
+  * Callsign lookup: US callsigns such as KG4ABC no longer aim at Guantanamo
+    Bay when only the country is known (only KG4 with two letters is there).
+  * Setup > Callsign lookup: Update now says when the new country list has
+    arrived, or why it couldn't be downloaded.
+  * The WSJT-X listener and country lookup are now code shared with MP
+    Alert, and a country list downloaded by either program serves both.
+
+ -- Steve Meuse (N1JFU) <stevemeuse@users.noreply.github.com>  Thu, 31 Dec 2026 12:13:45 -0500
+
 mp-rotor-control (1.16.0) unstable; urgency=medium
 
   * Callsign lookup window (View > Callsign lookup window), in place of the

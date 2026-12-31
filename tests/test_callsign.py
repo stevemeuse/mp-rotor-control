@@ -1,8 +1,10 @@
 import unittest
+from pathlib import Path
 
 from PyQt6.QtCore import QCoreApplication, QEventLoop, QTimer
 
 from rotor_control import callsign as cs
+from rotor_control.cty import CtyDat, prefix_part
 from rotor_control.settings import Settings
 
 QRZ_LOGIN = b"""<?xml version="1.0" encoding="utf-8" ?>
@@ -68,11 +70,11 @@ class CallTests(unittest.TestCase):
     def test_home_call_and_prefix(self):
         self.assertEqual(cs.home_call("DL/W1AW"), "W1AW")
         self.assertEqual(cs.home_call("W1AW/P"), "W1AW")
-        self.assertEqual(cs.prefix_part("DL/W1AW"), "DL")
-        self.assertEqual(cs.prefix_part("W1AW/DL"), "DL")
-        self.assertEqual(cs.prefix_part("W1AW/P"), "W1AW")
-        self.assertEqual(cs.prefix_part("W1AW/4"), "W1AW")
-        self.assertIsNone(cs.prefix_part("W1AW/MM"))
+        self.assertEqual(prefix_part("DL/W1AW"), "DL")
+        self.assertEqual(prefix_part("W1AW/DL"), "DL")
+        self.assertEqual(prefix_part("W1AW/P"), "W1AW")
+        self.assertEqual(prefix_part("W1AW/4"), "W1AW")
+        self.assertIsNone(prefix_part("W1AW/MM"))
 
     def test_plausible(self):
         self.assertTrue(cs.is_plausible_call("W1AW"))
@@ -268,7 +270,7 @@ class OtherRecordTests(unittest.TestCase):
         self.assertIsNone(cs.hamqth_record(HAMQTH_NOT_FOUND))
 
     def test_a_country_is_not_a_grid_square(self):
-        rec = cs.info_record(cs.CtyDat(CTY).lookup("DL1ABC"))
+        rec = cs.info_record(cs.country_info("DL1ABC", CtyDat(CTY).lookup("DL1ABC")))
         self.assertEqual((rec["country"], rec["geoloc"]), ("Fed. Rep. of Germany", "dxcc"))
         self.assertNotIn("grid", rec)
 
@@ -282,20 +284,83 @@ class FileTests(unittest.TestCase):
         self.assertIsNone(db.lookup("K1ABC"))
 
     def test_cty(self):
-        db = cs.CtyDat(CTY)
+        db = CtyDat(CTY)
         de = db.lookup("DL1ABC")
-        self.assertEqual(de.country, "Fed. Rep. of Germany")
+        self.assertEqual(de.name, "Fed. Rep. of Germany")
         self.assertEqual((de.lat, de.lon), (51.0, 10.0))           # cty.dat's west-positive flipped
-        self.assertTrue(de.approximate)
-        self.assertEqual(db.lookup("DL/W1AW").country, "Fed. Rep. of Germany")
-        self.assertEqual(db.lookup("KL7ABC").country, "Alaska")    # longest prefix wins over K
-        self.assertEqual(db.lookup("W1AW").country, "United States")
+        info = cs.country_info("DL1ABC", de)
+        self.assertTrue(info.approximate)
+        self.assertEqual((info.call, info.country, info.source, info.grid),
+                         ("DL1ABC", "Fed. Rep. of Germany", "cty.dat", "JO51"))
+        self.assertEqual(db.lookup("DL/W1AW").name, "Fed. Rep. of Germany")
+        self.assertEqual(db.lookup("KL7ABC").name, "Alaska")    # longest prefix wins over K
+        self.assertEqual(db.lookup("W1AW").name, "United States")
         special = db.lookup("W1AW/KL7")                            # =whole call with its own <lat/lon>
-        self.assertEqual((special.country, special.lat, special.lon), ("Alaska", 64.8, -147.7))
+        self.assertEqual((special.name, special.lat, special.lon), ("Alaska", 64.8, -147.7))
         self.assertIsNone(db.lookup("W1AW/MM"))
         self.assertIsNone(db.lookup("9X1X"))
 
 
+class CountryLookupTests(unittest.TestCase):
+    """cty.dat as the last source, through the whole chain."""
+
+    def run_lookup(self, call, db):
+        app = QCoreApplication.instance() or QCoreApplication([])  # noqa: F841
+        lk = cs.CallsignLookup(lambda *a: None)
+        asked = []
+        lk.cty.load = lambda: db is not None
+        lk.cty.refresh = lambda force=False: asked.append(force)
+        lk.cty._db = db
+        lk.sources = cs.Sources(use_callook=False, use_hamdb=False, use_cty=True)
+        got, loop = [], QEventLoop()
+        lk.finished.connect(lambda rid, info, notes: (got.append((info, notes)), loop.quit()))
+        lk.lookup(call)
+        QTimer.singleShot(2000, loop.quit)
+        loop.exec()
+        return *got[0], asked
+
+    def test_country_is_the_answer(self):
+        info, _, asked = self.run_lookup("DL1ABC", CtyDat(CTY))
+        self.assertEqual((info.country, info.lat, info.lon, info.approximate),
+                         ("Fed. Rep. of Germany", 51.0, 10.0, True))
+        self.assertEqual(asked, [])
+
+    def test_unknown_prefix(self):
+        info, notes, _ = self.run_lookup("9X1X", CtyDat(CTY))
+        self.assertIsNone(info)
+        self.assertIn("no country for that prefix", notes)
+
+    def test_no_file_yet_downloads_one(self):
+        info, notes, asked = self.run_lookup("DL1ABC", None)
+        self.assertIsNone(info)
+        self.assertIn("downloading", notes)
+        self.assertEqual(asked, [False])
+
+    def test_us_kg4_calls_are_not_guantanamo_bay(self):
+        db = CtyDat(CTY + "Guantanamo Bay: 08: 11: NA: 20.00: 75.00: 5.0: KG4:\n    KG4;\n")
+        self.assertEqual(self.run_lookup("KG4ABC", db)[0].country, "United States")
+        self.assertEqual(self.run_lookup("KG4AB", db)[0].country, "Guantanamo Bay")
+
+
+class SetupCountryFileTests(unittest.TestCase):
+    def test_update_now_says_how_it_went(self):
+        from PyQt6.QtWidgets import QApplication, QWidget
+
+        from rotor_control.setup_dialog import SetupDialog
+        app = QApplication.instance() or QApplication([])  # noqa: F841
+        parent = QWidget()
+        parent.callsigns = cs.CallsignLookup(lambda *a: None, parent)
+        cty, asked = parent.callsigns.cty, []
+        cty.refresh = lambda force=False: asked.append(force)
+        dlg = SetupDialog(Settings(), parent)
+        dlg.cty_update.click()
+        self.assertEqual(asked, [True])
+        self.assertIn("Downloading", dlg.cty_info.text())
+        cty.failed.emit("Could not download the country file: no network")
+        self.assertIn("no network", dlg.cty_info.text())
+        cty._loaded = (Path(__file__), 0.0)
+        cty.updated.emit()
+        self.assertIn(f"Using {Path(__file__)}", dlg.cty_info.text())
 
 
 class NonInteractiveLookupTests(unittest.TestCase):
