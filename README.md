@@ -316,7 +316,8 @@ License: GPL-3.0-or-later (required by PyQt6). Map data: public domain (see `map
 | `rotor_control/setup_dialog.py` | Setup screen |
 | `rotor_control/serialports.py` | Serial device enumeration *(from mp-common)* |
 | `rotor_control/maps.py` | Map file discovery and loading (GeoJSON + equirectangular images) |
-| `rotor_control/wsjtx.py` | WSJT-X UDP listener and decoder, heard-square tracking |
+| `rotor_control/wsjtx.py` | WSJT-X UDP listener and decoder, heard-square tracking *(from mp-common)* |
+| `rotor_control/cty.py` | Callsign to country, from cty.dat *(from mp-common)* |
 | `rotor_control/aurora.py` | NOAA SWPC aurora forecast download and shading |
 | `rotor_control/tropo.py` | Tropo forecast: GFS download, refractivity, shading |
 | `rotor_control/grib.py` | Minimal GRIB2 decoder for the GFS data |

@@ -1,5 +1,5 @@
 Name:           mp-rotor-control
-Version:        1.16.0
+Version:        1.16.1
 Release:        1%{?dist}
 Summary:        Antenna rotor control on a great-circle world map
 License:        GPL-3.0-or-later AND LicenseRef-Public-Domain
@@ -54,6 +54,12 @@ make install DESTDIR=%{buildroot} PREFIX=%{_prefix} PYTHON=%{__python3}
 %{_mandir}/man1/%{name}.1*
 
 %changelog
+* Thu Dec 31 2026 Steve Meuse (N1JFU) <stevemeuse@users.noreply.github.com> - 1.16.1-1
+- WSJT-X multicast: groups other than 224.0.0.1 are now also heard when WSJT-X sends them on the loopback interface, its usual setting.
+- Callsign lookup: US callsigns such as KG4ABC no longer aim at Guantanamo Bay when only the country is known (only KG4 with two letters is there).
+- Setup > Callsign lookup: Update now says when the new country list has arrived, or why it couldn't be downloaded.
+- The WSJT-X listener and country lookup are now code shared with MP Alert, and a country list downloaded by either program serves both.
+
 * Tue Dec 29 2026 Steve Meuse (N1JFU) <stevemeuse@users.noreply.github.com> - 1.16.0-1
 - Callsign lookup window (View > Callsign lookup window), in place of the QRZ.com details window: shows what any of the lookup sources returned for the station (name, address, licence, bearing, distance and more), so it now works without a QRZ.com account. When several sources were asked, their details are combined.
 - HamDB.org is a new callsign lookup source for US, Canadian, German and some other callsigns: free, no account. Turn it on in Setup > Callsign lookup.

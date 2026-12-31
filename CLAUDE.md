@@ -28,7 +28,7 @@ packaging and release. This file only adds what is specific to this repo.
   the map views, the compact compass view and the control row
 - `geo.py`, `regions.py`, `maps.py`: great-circle maths, region definitions, map files
 - `aurora.py`, `tropo.py`, `grib.py`: NOAA overlays (downloaded with QNetworkAccessManager)
-- `wsjtx.py`: WSJT-X / JTDX / MSHV UDP listener
+- `wsjtx.py`: WSJT-X / JTDX / MSHV UDP listener; `cty.py`: callsign to country (both vendored)
 - `callsign.py`, `lookupwindow.py`: callsign lookup; passwords in the keyring through
   `settings.PASSWORDS` (a `Credentials` from the vendored `credentials.py`)
 - `maps/`: shipped base maps and overlays; `docs/USER_GUIDE.md`: Help ▸ User guide
@@ -36,7 +36,7 @@ packaging and release. This file only adds what is specific to this repo.
 ## Specific to this app
 
 - `theme.py`, `style.py`, `settings_base.py`, `serialports.py`, `hamlib_client.py`,
-  `helpmenu.py`, `credentials.py`, `ruff.toml`, `docs/MP-STYLE.md` and
+  `helpmenu.py`, `credentials.py`, `wsjtx.py`, `cty.py`, `ruff.toml`, `docs/MP-STYLE.md` and
   `tests/test_vendored.py` are vendored from `../mp-common`: never edit them here. Change mp-common, then `make sync-common`
   (`make check-common` shows whether a sync is due).
 - The map colour names in `basemap.py` (`ROTOR_COLOR`, `TARGET_COLOR`, ...) are aliases for

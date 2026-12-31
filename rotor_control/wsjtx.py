@@ -1,4 +1,5 @@
-"""Listen for WSJT-X style UDP broadcasts and keep track of the grid squares heard.
+# Vendored from mp-common 0.6.0 (sha256 3bad4cd6dddbc020): edit it there, then run `make sync-common`.
+"""Listen for WSJT-X style UDP broadcasts: who is heard, on which band, in which square.
 
 WSJT-X, JTDX and MSHV send these messages to a UDP "server" address
 (Settings ▸ Reporting ▸ UDP Server in WSJT-X, default 127.0.0.1:2237).
@@ -6,13 +7,19 @@ The wire format is documented in WSJT-X's NetworkMessage.hpp: a big-endian
 Qt QDataStream with a magic number, a schema number, a message type and the
 sending program's id, followed by the type's fields.
 
-We only listen. The messages used are:
+The messages used are:
   0  Heartbeat   -- sent every 15 s: the program (and so its band) is still there
   1  Status      -- dial frequency and mode, to label spots with a band; and the
                     DX Call / DX Grid boxes, filled when you double-click a decode;
                     and Tx Enable, so the square being called can be shown
   2  Decode      -- FT8/FT4/JT65/... text such as "CQ K1ABC FN42"
   10 WSPRDecode  -- WSPR spots, which carry the grid in their own field
+
+Two views of what is heard: ``spotted`` / ``HeardStations`` is about grid squares, so only
+messages with a grid count; ``decoded`` gives every live decode whose sender is known.
+
+Nothing is ever sent, except by ``WsjtxListener.reply()``: message 4, Reply, which is the
+same as double-clicking a CQ in WSJT-X, and so can make the station transmit.
 """
 
 from __future__ import annotations
@@ -26,7 +33,8 @@ from PyQt6.QtCore import QObject, pyqtSignal
 from PyQt6.QtNetwork import QAbstractSocket, QHostAddress, QNetworkInterface, QUdpSocket
 
 MAGIC = 0xADBCCBDA
-HEARTBEAT, STATUS, DECODE, WSPR_DECODE = 0, 1, 2, 10
+HEARTBEAT, STATUS, DECODE, REPLY, WSPR_DECODE = 0, 1, 2, 4, 10
+SCHEMA = 2                      # for what we send: understood by every WSJT-X since 1.6
 DEFAULT_PORT = 2237
 
 # The single-character mode codes WSJT-X puts in Decode messages.
@@ -39,11 +47,15 @@ _BANDS = [  # (low kHz, high kHz, name)
     (18068, 18168, "17m"), (21000, 21450, "15m"), (24890, 24990, "12m"), (28000, 29700, "10m"),
     (50000, 54000, "6m"), (70000, 71000, "4m"), (144000, 148000, "2m"), (222000, 225000, "1.25m"),
     (420000, 450000, "70cm"), (902000, 928000, "33cm"), (1240000, 1300000, "23cm"),
+    (2300000, 2450000, "13cm"), (3300000, 3500000, "9cm"), (5650000, 5925000, "6cm"),
+    (10000000, 10500000, "3cm"), (24000000, 24250000, "1.25cm"),
 ]
 
 _GRID4 = re.compile(r"^[A-R]{2}[0-9]{2}$")
 _GRID6 = re.compile(r"^[A-R]{2}[0-9]{2}[A-X]{2}$", re.IGNORECASE)
 _CALL = re.compile(r"^[A-Z0-9/]{3,13}$")
+#: every callsign has a letter, then a digit, and ends in a letter: K1ABC, 3DA0RU, TM100A
+_REAL_CALL = re.compile(r"[A-Z][0-9]+[A-Z0-9]*[A-Z]$")
 _AP_MARK = re.compile(r"^(a[0-9]|\?)$")     # decoder annotations sometimes appended to the text
 
 
@@ -122,7 +134,15 @@ class Decode:
     mode: str
     message: str
     low_confidence: bool
-    off_air: bool
+    off_air: bool           # from playing back a .wav file
+    time_ms: int = 0        # since midnight UTC
+    delta_time: float = 0.0
+    delta_hz: int = 0       # audio frequency
+
+    @property
+    def can_reply(self) -> bool:
+        """WSJT-X acts on a Reply only for a CQ or QRZ."""
+        return self.message.startswith(("CQ ", "QRZ "))
 
 
 @dataclass
@@ -169,15 +189,15 @@ def parse_datagram(data: bytes):
             return st
         if kind == DECODE:
             new = r.boolean()
-            r.u32()                     # time (ms since midnight)
+            time_ms = r.u32()
             snr = r.i32()
-            r.double()                  # delta time
-            r.u32()                     # delta frequency
+            delta_time = r.double()
+            delta_hz = r.u32()
             mode = r.utf8()
             message = r.utf8()
             low = r.boolean() if r.pos < len(data) else False
             off_air = r.boolean() if r.pos < len(data) else False
-            return Decode(client, new, snr, mode, message, low, off_air)
+            return Decode(client, new, snr, mode, message, low, off_air, time_ms, delta_time, delta_hz)
         if kind == WSPR_DECODE:
             new = r.boolean()
             r.u32()                     # time
@@ -192,6 +212,58 @@ def parse_datagram(data: bytes):
             return WsprDecode(client, new, snr, freq, call, grid, off_air)
     except ValueError:
         return None
+    return None
+
+
+def _utf8(s: str) -> bytes:
+    b = s.encode("utf-8")
+    return struct.pack(">I", len(b)) + b
+
+
+def encode_reply(d: Decode) -> bytes:
+    """The Reply message for a decode. WSJT-X looks for exactly this decode in its Band
+    Activity window, so every field goes back as it came."""
+    return (struct.pack(">III", MAGIC, SCHEMA, REPLY) + _utf8(d.client)
+            + struct.pack(">IidI", d.time_ms, d.snr, d.delta_time, d.delta_hz)
+            + _utf8(d.mode) + _utf8(d.message) + struct.pack(">?B", d.low_confidence, 0))
+
+
+def _is_call(word: str) -> bool:
+    return bool(_CALL.match(word)) and not _GRID4.match(word) and any(
+        _REAL_CALL.search(part) for part in word.split("/"))
+
+
+def sender(message: str) -> tuple[str, bool] | None:
+    """Who sent a decoded message, with or without a grid: (callsign, is_cq).
+
+    None for free text, telemetry, and senders WSJT-X shows only as <...>.
+
+    >>> sender("W9XYZ K1ABC -12")
+    ('K1ABC', False)
+    >>> sender("CQ DX K1ABC FN42")
+    ('K1ABC', True)
+    """
+    text = message.upper()
+    if text.startswith("TU; "):                     # RTTY Roundup: "TU; W9XYZ K1ABC 579 MA"
+        text = text[4:]
+    words = text.split()
+    if "RR73;" in words[1:2]:                       # DXpedition: "K1ABC RR73; W9XYZ <KH1/KH7Z> -08"
+        call = words[3].strip("<>") if len(words) > 3 else ""
+        return (call, False) if _is_call(call) else None
+    if len(words) < 2:
+        return None
+    if words[0] in ("CQ", "QRZ", "CQDX"):
+        # one word may come between: "CQ DX", "CQ POTA", "CQ 290"
+        for w in words[1:3]:
+            if _is_call(w.strip("<>")):
+                return w.strip("<>"), True
+        return None
+    if words[0] == "DE":                            # "DE K1ABC FN42"
+        call = words[1].strip("<>")
+        return (call, False) if _is_call(call) else None
+    to, call = words[0], words[1].strip("<>")
+    if (to == "<...>" or _is_call(to.strip("<>"))) and _is_call(call):
+        return call, False
     return None
 
 
@@ -232,6 +304,20 @@ class Spot:
     mode: str
     band: str
     cq: bool
+    when: float = field(default_factory=time.time)
+
+
+@dataclass
+class Heard:
+    """One live decode with a known sender (see WsjtxListener.decoded)."""
+    call: str
+    grid: str           # 4 characters, or "" when this message has none
+    band: str           # "" until the program's first Status message
+    mode: str
+    snr: int
+    cq: bool
+    client: str         # the WSJT-X it came from
+    decode: Decode      # the message itself, for reply()
     when: float = field(default_factory=time.time)
 
 
@@ -351,6 +437,9 @@ class WsjtxListener(QObject):
 
     #: a new station/grid was heard
     spotted = pyqtSignal(object)
+    #: any station was heard, with or without a grid: a Heard. Not for doubtful decodes, old
+    #: ones sent again, or .wav playback, so each is a station on the air now
+    decoded = pyqtSignal(object)
     #: human-readable listener state for the status bar
     stateChanged = pyqtSignal(str)
     #: a band started sending (one stops being listed by active_bands() after a while)
@@ -373,6 +462,8 @@ class WsjtxListener(QObject):
         self.tx_target: tuple[str, str] = ("", "")
         #: band -> when anything last arrived from a client tuned to it (time.time())
         self.band_seen: dict[str, float] = {}
+        #: client id -> the address and port its messages come from, for reply()
+        self.peers: dict[str, tuple[QHostAddress, int]] = {}
         self.sock: QUdpSocket | None = None
         self.state = "off"
         self.port = 0
@@ -392,8 +483,11 @@ class WsjtxListener(QObject):
             joined = False
             for iface in QNetworkInterface.allInterfaces():
                 flags = iface.flags()
+                # The loopback interface too, though Linux doesn't mark it as able to
+                # multicast: WSJT-X sends there unless another interface is chosen.
                 if (flags & QNetworkInterface.InterfaceFlag.IsUp
-                        and flags & QNetworkInterface.InterfaceFlag.CanMulticast):
+                        and flags & (QNetworkInterface.InterfaceFlag.CanMulticast
+                                     | QNetworkInterface.InterfaceFlag.IsLoopBack)):
                     joined = sock.joinMulticastGroup(addr, iface) or joined
             joined = sock.joinMulticastGroup(addr) or joined
             if not joined:
@@ -412,6 +506,7 @@ class WsjtxListener(QObject):
             self.sock.close()
             self.sock.deleteLater()
             self.sock = None
+        self.peers.clear()
         self.tx.clear()
         self._set_tx_target(("", ""))
         self._set_state("off")
@@ -432,11 +527,23 @@ class WsjtxListener(QObject):
         self.state = s
         self.stateChanged.emit(s)
 
-    def feed(self, data: bytes) -> Spot | None:
+    def reply(self, d: Decode) -> bool:
+        """Have the WSJT-X that made this decode answer it, as a double-click there would.
+        False if it can't be: not a CQ or QRZ, or that WSJT-X hasn't been heard from.
+        WSJT-X ignores it, without saying so, unless "Accept UDP requests" is on."""
+        peer = self.peers.get(d.client)
+        if self.sock is None or peer is None or not d.can_reply:
+            return False
+        data = encode_reply(d)
+        return self.sock.writeDatagram(data, *peer) == len(data)
+
+    def feed(self, data: bytes, peer: tuple[QHostAddress, int] | None = None) -> Spot | None:
         """Handle one datagram (also used by the tests)."""
         msg = parse_datagram(data)
         if msg is None:
             return None
+        if peer is not None:
+            self.peers[msg.client] = peer
         if isinstance(msg, Status):
             self.bands[msg.client] = (band_name(msg.dial_hz), msg.mode)
         band = self.bands.get(msg.client, ("", ""))[0]
@@ -452,6 +559,15 @@ class WsjtxListener(QObject):
                 self.current_dx = (msg.client, *sel) if msg.dx_call else None
                 self.dxSelected.emit(msg.client, *sel)
             self._note_tx(msg)
+        if isinstance(msg, Decode) and msg.new and not (msg.off_air or msg.low_confidence):
+            who = sender(msg.message)
+            if who is not None:
+                found = call_and_grid(msg.message)
+                band, mode = self.bands.get(msg.client, ("", ""))
+                self.decoded.emit(Heard(
+                    who[0], found[1] if found and found[0] == who[0] else "", band,
+                    mode or MODE_CODES.get(msg.mode.strip(), msg.mode.strip()), msg.snr, who[1],
+                    msg.client, msg))
         spot = self.heard.handle(msg, self.bands)
         if spot is not None:
             self.spotted.emit(spot)
@@ -477,4 +593,4 @@ class WsjtxListener(QObject):
     def _read(self):
         while self.sock is not None and self.sock.hasPendingDatagrams():
             dg = self.sock.receiveDatagram()
-            self.feed(bytes(dg.data()))
+            self.feed(bytes(dg.data()), (dg.senderAddress(), dg.senderPort()))

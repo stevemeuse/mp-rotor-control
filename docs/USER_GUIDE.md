@@ -131,8 +131,8 @@ until you quit. If a service turns the password down, the status bar says so, an
 next lookup asks again.
 
 **cty.dat** is the country list kept by AD1C at country-files.com. MP Rotor Control uses
-the newest copy it can find: its own download, or the one installed with WSJT-X
-(`hamradio-files`). If that copy is more than a month old, it downloads a new one in the
+the newest copy it can find: its own download, another MP program's, or the one installed
+with WSJT-X (`hamradio-files`). If that copy is more than a month old, it downloads a new one in the
 background. **Update now** in Setup fetches it at once.
 
 With **A** (automatic positioning) on, a station selected in WSJT-X or JTDX without a grid

@@ -18,7 +18,6 @@ from __future__ import annotations
 
 import json
 import re
-import time
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass, replace
 from pathlib import Path
@@ -29,6 +28,7 @@ from PyQt6.QtCore import QObject, QStandardPaths, QTimer, QUrl, pyqtSignal
 from PyQt6.QtNetwork import QNetworkAccessManager, QNetworkReply, QNetworkRequest
 
 from . import __version__, geo
+from .cty import Country, CountryFile
 
 AGENT = f"MP-Rotor-Control/{__version__}"
 TIMEOUT_MS = 10_000
@@ -37,12 +37,8 @@ QRZ_URL = "https://xmldata.qrz.com/xml/current/"
 HAMQTH_URL = "https://www.hamqth.com/xml.php"
 CALLOOK_URL = "https://callook.info/{call}/json"
 HAMDB_URL = "https://api.hamdb.org/v1/{call}/json/mp-rotor-control"
-CTY_URL = "https://www.country-files.com/cty/cty.dat"
-#: a downloaded cty.dat older than this is refreshed (the file changes every few weeks)
-CTY_MAX_AGE_DAYS = 30
 
-#: the bits after a "/" that say how, not where, a station is operating
-_PORTABLE = {"P", "M", "A", "B", "QRP", "LH", "LGT", "R", "J", "AE", "AG"}
+#: at sea or in the air
 _MARITIME = {"MM", "AM"}
 
 
@@ -80,20 +76,6 @@ def home_call(call: str) -> str:
     if len(parts) <= 1:
         return call
     return max(parts, key=len)
-
-
-def prefix_part(call: str) -> str | None:
-    """What decides the country: the call itself, or the prefix in DL/W1AW and W1AW/DL.
-    None for /MM and /AM, which are in no country."""
-    parts = [p for p in call.split("/") if p]
-    if any(p in _MARITIME for p in parts):
-        return None
-    parts = [p for p in parts if p not in _PORTABLE and not (len(p) == 1 and p.isdigit())]
-    if not parts:
-        return None
-    if len(parts) == 1:
-        return parts[0]
-    return min(parts, key=len)         # the short part is the location prefix
 
 
 def looks_us(call: str) -> bool:
@@ -317,78 +299,11 @@ class Call3:
 
 
 # -------------------------------------------------------------------- cty.dat
-@dataclass
-class Entity:
-    name: str
-    lat: float
-    lon: float           # east positive (cty.dat itself has west positive)
-
-
-class CtyDat:
-    """The AD1C country file: entity header lines, then the prefixes and "=whole calls"
-    that belong to it, each perhaps with its own <lat/lon>."""
-
-    def __init__(self, text: str):
-        self.prefixes: dict[str, tuple[Entity, float, float]] = {}
-        self.calls: dict[str, tuple[Entity, float, float]] = {}
-        for record in text.split(";"):
-            if ":" not in record:
-                continue
-            head, _, aliases = record.rpartition(":")
-            f = [x.strip() for x in head.split(":")]
-            if len(f) < 8:
-                continue
-            try:
-                ent = Entity(f[0], float(f[4]), -float(f[5]))
-            except ValueError:
-                continue
-            for raw in aliases.split(","):
-                raw = raw.strip()
-                if not raw:
-                    continue
-                lat, lon = ent.lat, ent.lon
-                m = re.search(r"<(-?[\d.]+)/(-?[\d.]+)>", raw)
-                if m:
-                    lat, lon = float(m.group(1)), -float(m.group(2))
-                key = re.sub(r"[(\[<{~].*", "", raw)
-                if key.startswith("="):
-                    self.calls[key[1:].upper()] = (ent, lat, lon)
-                else:
-                    self.prefixes[key.upper()] = (ent, lat, lon)
-        self._longest = max((len(p) for p in self.prefixes), default=0)
-
-    def lookup(self, call: str) -> CallInfo | None:
-        hit = self.calls.get(call)
-        if hit is None:
-            pre = prefix_part(call)
-            if pre is None:
-                return None
-            for n in range(min(len(pre), self._longest), 0, -1):
-                hit = self.prefixes.get(pre[:n])
-                if hit:
-                    break
-        if hit is None:
-            return None
-        ent, lat, lon = hit
-        return CallInfo(call=call, grid=geo.latlon_to_grid(lat, lon, 4), lat=lat, lon=lon,
-                        country=ent.name, source="cty.dat", approximate=True)
-
-
-def cty_download_path() -> Path:
-    base = QStandardPaths.writableLocation(QStandardPaths.StandardLocation.GenericDataLocation)
-    return Path(base) / "mp-rotor-control" / "cty.dat"
-
-
-def cty_candidates() -> list[Path]:
-    """Where a cty.dat may be: our own download, then copies other ham programs installed."""
-    data = Path(QStandardPaths.writableLocation(QStandardPaths.StandardLocation.GenericDataLocation))
-    return [cty_download_path(), Path("/usr/share/hamradio-files/cty.dat"), Path("/usr/share/wsjtx/cty.dat"),
-            data / "WSJT-X" / "cty.dat", data / "JTDX" / "cty.dat"]
-
-
-def newest_cty() -> Path | None:
-    found = [p for p in cty_candidates() if p.is_file()]
-    return max(found, key=lambda p: p.stat().st_mtime) if found else None
+def country_info(call: str, country: Country) -> CallInfo:
+    """The middle of the callsign's country, as a (rough) answer."""
+    return CallInfo(call=call, grid=geo.latlon_to_grid(country.lat, country.lon, 4),
+                    lat=country.lat, lon=country.lon, country=country.name,
+                    source="cty.dat", approximate=True)
 
 
 def call3_candidates() -> list[Path]:
@@ -463,9 +378,9 @@ class CallsignLookup(QObject):
         self._starting: _Job | None = None
         self._keys: dict[str, str] = {}            # service -> session key
         self._call3 = _FileCache(Call3)
-        self._cty = _FileCache(CtyDat)
+        #: the country list; refresh() downloads it when missing or old
+        self.cty = CountryFile("mp-rotor-control", __version__, self)
         self.sources = Sources()
-        self._cty_reply: QNetworkReply | None = None
         #: replies in flight -> (job, source name, what to do with the body)
         self._pending: dict[QNetworkReply, tuple[_Job, str, Callable[[bytes], None]]] = {}
         self._net.finished.connect(self._reply_done)
@@ -521,39 +436,9 @@ class CallsignLookup(QObject):
         """Log in again next time (the username or password changed)."""
         self._keys.pop(service, None)
 
-    def cty_path(self) -> Path | None:
-        return newest_cty()
-
-    def refresh_cty(self, force: bool = False):
-        """Download cty.dat from country-files.com when ours is missing or old."""
-        newest = newest_cty()
-        fresh = newest is not None and time.time() - newest.stat().st_mtime < CTY_MAX_AGE_DAYS * 86400
-        if (fresh and not force) or self._cty_reply is not None:
-            return
-        self._cty_reply = self._net.get(self._request(QUrl(CTY_URL)))
-
-    def _cty_done(self, reply: QNetworkReply):
-        self._cty_reply = None
-        if reply.error() != QNetworkReply.NetworkError.NoError:
-            return
-        data = bytes(reply.readAll())
-        if b"United States" not in data:           # not a cty.dat after all
-            return
-        p = cty_download_path()
-        try:
-            p.parent.mkdir(parents=True, exist_ok=True)
-            tmp = p.with_suffix(".tmp")
-            tmp.write_bytes(data)
-            tmp.replace(p)
-        except OSError:
-            pass
-
     def _reply_done(self, reply: QNetworkReply):
-        """Every reply ends here (QNetworkAccessManager.finished)."""
+        """Every lookup reply ends here (QNetworkAccessManager.finished)."""
         reply.deleteLater()
-        if reply is self._cty_reply:
-            self._cty_done(reply)
-            return
         entry = self._pending.pop(reply, None)
         if entry is None:
             return
@@ -748,14 +633,15 @@ class CallsignLookup(QObject):
         self._step_done(job, info)
 
     def _cty_step(self, job: _Job):
-        db = self._cty.get(newest_cty())
-        if db is None:
-            self.refresh_cty()
+        self.cty.load()                              # another program may have a newer one now
+        if not self.cty.ready:
+            self.cty.refresh()
             self._step_done(job, None, "no cty.dat yet (downloading)")
             return
-        info = db.lookup(job.call)
-        if info is None:
+        country = self.cty.lookup(job.call)
+        if country is None:
             self._fail(job, "cty.dat", "no country for that prefix")
             return
+        info = country_info(job.call, country)
         self._tell(job, "cty.dat", info_record(info))
         self._step_done(job, info)
